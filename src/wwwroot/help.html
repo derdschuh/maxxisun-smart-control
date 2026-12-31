@@ -36,7 +36,8 @@
 <p>Jemand hat den Zeitplan oder die Ladestrategie an anderer Stelle geändert, zum Beispiel in der Maxxisun-App. Das Programm arbeitet dann nicht dagegen und stellt auf „Automatisch“.</p>
 <p>Lass immer nur <b>ein</b> Programm die CCU steuern. Dazu zählen auch „Maxxisun MQTT“, eigene Automationen und ein zweites Smart Control auf einem anderen Gerät.</p></details>
 <details><summary>Steuern aus Home Assistant und EOS</summary>
-<p>Mit einem MQTT-Broker wie Mosquitto erscheint in Home Assistant das Gerät „Maxxisun Smart Control“. Dort kannst du die Betriebsart umschalten und siehst Strompreis, Plan und Speicherinhalt.</p>
+<p>Mit einem MQTT-Broker wie Mosquitto erscheint in Home Assistant das Gerät „Maxxisun Smart Control“. Dort kannst du die Betriebsart umschalten und siehst Strompreis, Plan, Speicherinhalt und die aktuellen Messwerte.</p>
+<p>Für das Energie-Dashboard braucht Home Assistant auch Zählerstände. Die kommen dazu, wenn die CCU selbst an denselben MQTT-Broker meldet. Das stellst du auf der Seite der CCU unter <b>/integrations/mqtt</b> ein.</p>
 <p>In eigenen Automationen nimmst du die Aktion „Option auswählen“ mit der Auswahl „Betriebsart“. So kann auch EOS steuern: Eine Automation überträgt die Entscheidung von EOS auf die Betriebsart. Schalte dann hier nicht zusätzlich die Ladeautomatik ein.</p>
 <p>Steht unter Einstellungen „Kein MQTT-Broker gefunden“, obwohl Mosquitto läuft, starte Mosquitto einmal neu.</p></details>
 <details><summary>Mein Stromzähler zeigt etwas anderes</summary>

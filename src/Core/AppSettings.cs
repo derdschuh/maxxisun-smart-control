@@ -63,6 +63,9 @@ public sealed class AppSettings
     public string AwattarUrl { get; set; } = "https://api.awattar.{0}/v1/marketdata";   // {0} = de oder at
     public string PriceApiUrl { get; set; } = "https://api.energy-charts.info/price";
 
+    /// <summary>Die CCU meldet ihre Zählerstände an denselben Broker. Dann bekommt Home Assistant dafür eigene Sensoren.</summary>
+    public bool MqttCounters { get; set; }
+
     // Solarprognose und Wintermodus
     public SolarSetup Solar { get; set; } = new();
     public WinterSettings Winter { get; set; } = new();

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0
+
+- Home Assistant bekommt jetzt auch die Messwerte: PV, Hausverbrauch, Netz, Ladestand, Lade- und Entladeleistung, Temperatur und eingestellte Ladegrenzen
+- Meldet die CCU selbst an denselben MQTT-Broker, kommen die Zählerstände dazu, passend für das Energie-Dashboard, außerdem Autarkie und Störung
+
 ## 1.3.1
 
 - Oberfläche überarbeitet: Betriebsart als Karten mit Symbol und Kurzbeschreibung, einheitliche Schalter und Auswahlfelder, Tagesauswahl bei Solar in einer Zeile
