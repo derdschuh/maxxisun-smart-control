@@ -354,7 +354,13 @@ async function loadHistory(want) {
   const long = q => h.power ? clock(q.time) + ' Uhr' : want === 'today' ? `${q.time.slice(11, 13)} bis ${String((+q.time.slice(11, 13) + 1) % 24).padStart(2, '0')} Uhr` : `${q.time.slice(8, 10)}.${q.time.slice(5, 7)}.`;
   const unit = h.power ? watt : v => kwh(v, 2);
   const tipAt = i => long(pts[i]) + SERIES.filter(s => !off.has(s[0])).map(s => `<br>${s[1] === 'Netz' && !h.power ? 'Netzbezug' : s[1]}: <b>${unit(pts[i][s[0]])}</b>`).join('');
-  const table = `<details><summary>Als Tabelle</summary><div class="scroll"><table><tr><th>Zeit</th>${SERIES.map(s => `<th>${s[1]}</th>`).join('')}</tr>${pts.map(q => `<tr><td>${long(q)}</td>${SERIES.map(s => `<td>${h.power ? num(q[s[0]], 0) : num(q[s[0]], 2)}</td>`).join('')}</tr>`).join('')}</table></div></details>`;
+  const short = { pv: 'Solar', output: 'CCU', house: 'Haus', grid: 'Netz' }, cell = v => h.power ? num(v, 0) : num(v, 2);
+  const time = q => h.power || want === 'today' ? (h.power ? clock(q.time) : `${q.time.slice(11, 13)}–${String((+q.time.slice(11, 13) + 1) % 24).padStart(2, '0')}`) : long(q);
+  const total = { pv: h.sums.pv, output: h.sums.output, house: h.sums.house - (h.other || 0), grid: h.sums.import };
+  const table = `<details class="values"><summary>Als Tabelle</summary><p class="muted">${h.power ? 'Leistung in Watt.' : 'Energie in kWh.'} CCU = Abgabe ans Haus, Netz = ${h.power ? 'Bezug, bei Einspeisung negativ' : 'Bezug'}.</p><div class="${pts.length > 60 ? 'scroll' : ''}"><table>
+    <thead><tr><th>${h.power || want === 'today' ? 'Uhr' : 'Tag'}</th>${SERIES.map(s => `<th><i style="--c:var(--${s[2]})"></i>${short[s[0]]}</th>`).join('')}</tr></thead>
+    <tbody>${pts.map(q => `<tr><td>${time(q)}</td>${SERIES.map(s => `<td class="${q[s[0]] ? '' : 'zero'}">${cell(q[s[0]])}</td>`).join('')}</tr>`).join('')}</tbody>
+    ${h.power ? '' : `<tfoot><tr><td>Summe</td>${SERIES.map(s => `<td>${cell(total[s[0]])}</td>`).join('')}</tr></tfoot>`}</table></div></details>`;
   if (h.power) {
     body.innerHTML = `<div class="legend">${SERIES.map(s => `<button style="--c:var(--${s[2]})" data-s="${s[0]}" aria-pressed="${!off.has(s[0])}"><i></i>${s[1]}</button>`).join('')}</div><div id="hChart" data-label="Leistung in Watt"></div>${table}`;
     $('.legend', body).onclick = e => { const b = e.target.closest('button'); if (!b) return; off.has(b.dataset.s) ? off.delete(b.dataset.s) : off.add(b.dataset.s); loadHistory(range); };

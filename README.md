@@ -35,6 +35,10 @@ Die EXE ist nicht signiert, deshalb kann Windows beim ersten Start warnen. Wer s
 
 Mehr dazu in der [Anleitung](maxxisun_smart_control/DOCS.md) und in den [Änderungen](maxxisun_smart_control/CHANGELOG.md).
 
+## Unterstützen
+
+Das Programm ist kostenlos. Wer mag, kann die Entwicklung [per PayPal unterstützen](https://www.paypal.me/DominikBundschuh).
+
 ## Für Entwickler
 
 Der Quellcode liegt in [`src/`](src/) (.NET 10, ohne fremde Pakete). Neue Version: Nummer in `src/SmartControl.csproj`, `maxxisun_smart_control/config.yaml` und `Dockerfile` erhöhen, `CHANGELOG.md` ergänzen, `./paket.sh` ausführen und nach `main` pushen. EXE und Docker-Paket baut GitHub dann selbst.

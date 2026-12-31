@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- Verlauf: Tabelle fürs Handy überarbeitet, mit Summenzeile
+
 ## 1.2.0
 
 - Am Handy eine feste Leiste unten: Alle Bereiche sind ohne Wischen erreichbar, Einstellungen und Hilfe oben rechts

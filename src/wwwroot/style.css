@@ -129,6 +129,14 @@ details[open]>summary::before{transform:rotate(90deg)}
 table{border-collapse:collapse;width:100%;font-size:.88rem;font-variant-numeric:tabular-nums}
 th,td{text-align:right;padding:.3rem .4rem;border-bottom:1px solid var(--line)}
 th:first-child,td:first-child{text-align:left}
+.values table{table-layout:fixed;font-size:.92rem}
+.values th,.values td{padding:.5rem .15rem;white-space:nowrap}
+.values th{color:var(--muted);font-weight:600;font-size:.82rem;background:var(--card)}
+.values .scroll th{position:sticky;top:0}
+.values th i{display:inline-block;width:.6rem;height:.6rem;border-radius:3px;background:var(--c);margin-right:.3rem}
+.values tbody tr:nth-child(even){background:var(--tile)}
+.values .zero{color:var(--muted)}
+.values tfoot td{font-weight:700;border-top:2px solid var(--line);border-bottom:0}
 .scroll{max-height:320px;overflow:auto}
 .slot{display:grid;grid-template-columns:1fr 1fr 1.2fr auto;gap:.5rem;margin:.4rem 0}
 .area{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:.5rem;align-items:end;border-bottom:1px solid var(--line);padding-bottom:.7rem;margin-bottom:.7rem}
