@@ -56,4 +56,4 @@ jobs:
           $part = [regex]::Match($log, "(?ms)^## $([regex]::Escape($v))\s*\r?\n(.*?)(?=^## |\z)").Groups[1].Value.Trim()
           $text = "$part`n`n**Windows:** ``MaxxisunSmartControl.exe`` in einen eigenen Ordner legen und starten. Die EXE ist nicht signiert, Windows kann beim ersten Start warnen.`n`n**Home Assistant:** über den Knopf auf der Startseite, nicht über diese Dateien."
           Set-Content notes.md $text -Encoding utf8
-          gh release create "v$v" publish/MaxxisunSmartControl.exe MaxxisunSmartControl-Docker.zip --target $env:GITHUB_SHA --title "Version $v" --notes-file notes.md --prerelease
+          gh release create "v$v" publish/MaxxisunSmartControl.exe MaxxisunSmartControl-Docker.zip --target $env:GITHUB_SHA --title "Version $v" --notes-file notes.md --latest
