@@ -187,6 +187,20 @@ public sealed class Engine
         };
     }
 
+    /// <summary>Messwerte für Home Assistant. Ohne aktuelle Daten der CCU bleiben sie leer, statt stehenzubleiben.</summary>
+    public (bool Online, double? Pv, double? House, double? Grid, double? Output, double? Soc, double? Charge, double? Discharge, double? Temp, double? CapacityKwh, double? MinSoc, double? MaxSoc) LiveForHomeAssistant()
+    {
+        if (_hub.FreshCount == 0) return default;
+        var t = Totals();
+        var bats = t.Batteries;
+        bool any = bats.Count > 0, sized = any && bats.All(b => b.DesignWh > 0);
+        double design = bats.Sum(b => b.DesignWh), dc = bats.Sum(b => b.Dc);
+        double? Limit(string key) => _ccuSettings.Values.Select(s => J.Num(s, key)).Where(v => v.HasValue).DefaultIfEmpty(null).Min();
+        return (true, any ? t.Pv : null, t.House, t.Grid, t.Output, sized ? bats.Sum(b => b.RemainWh) / design * 100 : any ? bats.Average(b => b.Soc) : null,
+            any ? Math.Max(0, -dc) : null, any ? Math.Max(0, dc) : null, t.Ccus.Select(c => c.Temp).Where(x => x.HasValue).DefaultIfEmpty(null).Max(),
+            sized ? design / 1000 : null, Limit("limitBatteryDischarge"), Limit("limitBatteryCharge"));
+    }
+
     public (string Mode, double? Price, string Plan, DateTime? NextCharge, double? StoredKwh, DateTime? LastsUntil) ForHomeAssistant()
     {
         var t = Totals();

@@ -22,7 +22,9 @@ Ausführlichere Erklärungen stehen in der App unter **Hilfe** (Fragezeichen obe
 
 ## In Automationen verwenden
 
-Ist in Home Assistant ein MQTT-Broker eingerichtet, erscheint das Gerät **Maxxisun Smart Control** von selbst. Es enthält die Auswahl *Betriebsart* sowie Strompreis, Plan, nächstes Laden, Speicherinhalt und Reichweite. Mit der Betriebsart lässt sich der Speicher aus eigenen Automationen oder aus EOS steuern.
+Ist in Home Assistant ein MQTT-Broker eingerichtet, erscheint das Gerät **Maxxisun Smart Control** von selbst. Es enthält die Auswahl *Betriebsart* sowie Strompreis, Plan, nächstes Laden, Speicherinhalt und Reichweite, dazu die Messwerte: PV, Hausverbrauch, Netz, Ladestand, Lade- und Entladeleistung. Mit der Betriebsart lässt sich der Speicher aus eigenen Automationen oder aus EOS steuern.
+
+Für das Energie-Dashboard braucht Home Assistant zusätzlich Zählerstände (Netzbezug, Einspeisung, PV-Ertrag, Laden, Entladen). Diese Sensoren erscheinen, sobald die CCU selbst an denselben Broker meldet, einzustellen auf der Seite der CCU unter `/integrations/mqtt`.
 
 ## Bitte beachten
 
