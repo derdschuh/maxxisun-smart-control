@@ -1,0 +1,15 @@
+# Für NAS oder Raspberry Pi. Start: docker compose up -d --build
+# Danach im Browser: http://<IP des Geräts>:8099  (Benutzername beliebig)
+services:
+  smart-control:
+    build: .
+    container_name: maxxisun-smart-control
+    restart: unless-stopped
+    stop_grace_period: 30s
+    ports:
+      - "8099:8099"
+    environment:
+      TZ: Europe/Berlin
+      SMARTCONTROL_PASSWORT: ""   # hier ein eigenes Passwort eintragen, mindestens 8 Zeichen
+    volumes:
+      - ./data:/data

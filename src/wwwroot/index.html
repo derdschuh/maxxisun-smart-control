@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Maxxisun Smart Control</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <img src="logo.png" alt="" width="30" height="30">
+  <h1>Maxxisun <span>Smart Control</span></h1>
+  <p id="status" role="status"><i class="dot"></i><span>Verbinde …</span></p>
+</header>
+<nav id="tabs" role="tablist" aria-label="Bereiche"></nav>
+<p id="alert" class="alert" role="alert" hidden></p>
+<main>
+  <section id="home" class="card" aria-label="Übersicht">
+    <div id="scene">
+      <img src="house.png" alt="Haus mit Solarmodulen, Speicher und Netzanschluss">
+      <svg viewBox="0 0 1200 912" aria-hidden="true">
+        <defs><radialGradient id="glow"><stop offset="0" stop-color="#d7ffe3"/><stop offset=".35" stop-color="#34c159"/><stop offset="1" stop-color="#34c159" stop-opacity="0"/></radialGradient>
+          <!-- alles außer dem Speicher: Die Punkte laufen hinter ihm durch -->
+          <clipPath id="behind"><path clip-rule="evenodd" d="M0 0H1200V912H0ZM688 576L731 563L765 581L761 656L725 672L688 651Z"/></clipPath></defs>
+        <g clip-path="url(#behind)">
+        <circle id="flowPv" r="24" fill="url(#glow)" hidden><animateMotion dur="2.4s" repeatCount="indefinite" path="M700 316L716 324L710 569L722 610"/></circle>
+        <circle id="flowHouse" r="24" fill="url(#glow)" hidden><animateMotion dur="2.4s" repeatCount="indefinite" path="M728 632L765 621L944 556L954 421L945 416"/></circle>
+        <circle id="flowIn" r="24" fill="url(#glow)" hidden><animateMotion dur="2.8s" repeatCount="indefinite" path="M347 711L369 728L630 638L658 658L686 649L722 636"/></circle>
+        <circle id="flowOut" r="24" fill="url(#glow)" hidden><animateMotion dur="2.8s" repeatCount="indefinite" path="M722 636L686 649L658 658L630 638L369 728L347 711"/></circle>
+        </g>
+      </svg>
+      <div class="sign pv"><small>Solarmodule</small><b id="vPv">–</b></div>
+      <div class="sign house"><small>Hausverbrauch</small><b id="vHouse">–</b></div>
+      <div class="sign grid"><small id="lGrid">Netz</small><b id="vGrid">–</b></div>
+      <div class="sign ccu"><small>CCU-Abgabe</small><b id="vCcu">–</b><small id="vTemp"></small></div>
+    </div>
+    <div id="total"></div>
+    <div id="batteries"></div>
+  </section>
+  <section id="view" class="card" role="tabpanel"></section>
+</main>
+<footer>Inoffizielles Community-Projekt, nicht von Maxxisun. <span id="version"></span></footer>
+<dialog id="ask"><form method="dialog"><h2></h2><div class="text"></div><div class="buttons"></div></form></dialog>
+<div id="tip" role="tooltip" hidden></div>
+<script src="app.js" type="module"></script>
+</body>
+</html>

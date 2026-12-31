@@ -1,0 +1,7 @@
+bin/
+obj/
+publish/
+dist/
+*.exe
+*.settings.json*
+*.stunden.json

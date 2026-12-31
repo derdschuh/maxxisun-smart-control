@@ -1,0 +1,59 @@
+# Baut bei jeder neuen Versionsnummer die Windows-EXE und das Docker-Paket und veröffentlicht beides unter „Releases“.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'docker/**', 'maxxisun_smart_control/**', '.github/workflows/release.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Version prüfen
+        id: v
+        run: |
+          $v = ([xml](Get-Content src/SmartControl.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $tags = gh release list --limit 200 --json tagName --jq '.[].tagName'
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "neu=$(if ($tags -contains "v$v") { 'false' } else { 'true' })" >> $env:GITHUB_OUTPUT
+      - name: EXE bauen
+        run: dotnet publish src/SmartControl.csproj -c Release -r win-x64 -o publish
+      - name: EXE kurz starten
+        env:
+          SMARTCONTROL_KEIN_BROWSER: '1'
+        run: |
+          $p = Start-Process publish/MaxxisunSmartControl.exe -PassThru
+          $ok = $false
+          foreach ($i in 1..40) {
+            Start-Sleep 1
+            try { $s = Invoke-RestMethod http://localhost:8377/api/state -TimeoutSec 3; $ok = $s.engine.version -eq '${{ steps.v.outputs.version }}'; break } catch { }
+          }
+          $page = if ($ok) { (Invoke-WebRequest http://localhost:8377/ -TimeoutSec 5).Content } else { '' }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          if (-not $ok -or $page -notmatch 'Maxxisun') { Write-Error 'Die EXE startet nicht richtig.'; exit 1 }
+      - name: Veröffentlichen
+        if: github.ref == 'refs/heads/main' && steps.v.outputs.neu == 'true'
+        run: |
+          $v = '${{ steps.v.outputs.version }}'
+          New-Item -ItemType Directory docker-paket/maxxisun-smart-control | Out-Null
+          Copy-Item docker/docker-compose.yml, maxxisun_smart_control/Dockerfile docker-paket/maxxisun-smart-control/
+          Copy-Item -Recurse maxxisun_smart_control/app docker-paket/maxxisun-smart-control/app
+          Compress-Archive docker-paket/maxxisun-smart-control MaxxisunSmartControl-Docker.zip
+          $log = Get-Content maxxisun_smart_control/CHANGELOG.md -Raw -Encoding utf8
+          $part = [regex]::Match($log, "(?ms)^## $([regex]::Escape($v))\s*\r?\n(.*?)(?=^## |\z)").Groups[1].Value.Trim()
+          $text = "$part`n`n**Windows:** ``MaxxisunSmartControl.exe`` in einen eigenen Ordner legen und starten. Die EXE ist nicht signiert, Windows kann beim ersten Start warnen.`n`n**Home Assistant:** über den Knopf auf der Startseite, nicht über diese Dateien."
+          Set-Content notes.md $text -Encoding utf8
+          gh release create "v$v" publish/MaxxisunSmartControl.exe MaxxisunSmartControl-Docker.zip --target $env:GITHUB_SHA --title "Version $v" --notes-file notes.md --prerelease
