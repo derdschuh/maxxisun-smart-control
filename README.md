@@ -37,7 +37,7 @@ Mehr dazu in der [Anleitung](maxxisun_smart_control/DOCS.md) und in den [Änderu
 
 ## Unterstützen
 
-Das Programm ist kostenlos. Wer mag, kann die Entwicklung [per PayPal unterstützen](https://www.paypal.me/DominikBundschuh).
+Das Programm ist kostenlos. Wer mag, kann die Entwicklung [per PayPal unterstützen](https://www.paypal.me/DominikBundschuh). Damit hilfst du auch, den Betrieb von [MS-Wiki.de](https://ms-wiki.de) zu finanzieren.
 
 ## Für Entwickler
 
