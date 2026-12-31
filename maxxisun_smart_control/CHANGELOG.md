@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1
+
+- Oberfläche überarbeitet: Betriebsart als Karten mit Symbol und Kurzbeschreibung, einheitliche Schalter und Auswahlfelder, Tagesauswahl bei Solar in einer Zeile
+- Strompreise: Begründung kurz, Details zum Aufklappen
+- Preistabelle: eine Zeile je Stunde mit vier Viertelstunden, eingefärbt nach Plan
+
 ## 1.3.0
 
 - Wintermodus: Zeitraum im Jahr einstellbar, zum Beispiel 1. November bis 28. Februar

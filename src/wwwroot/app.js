@@ -18,6 +18,12 @@ function paint(t = theme) {
   document.documentElement.dataset.theme = t === 'light' || t === 'auto' && light.matches ? 'light' : 'dark';
 }
 paint(); light.addEventListener('change', () => paint());
+const MODE_INFO = {
+  ccu: ['<path d="M4.5 12a7.5 7.5 0 0 1 13-5.1L20 9.4M20 4.5v4.9h-4.9M19.5 12a7.5 7.5 0 0 1-13 5.1L4 14.6M4 19.5v-4.9h4.9"/>', 'CCU regelt selbst'],
+  plan: ['<circle cx="12" cy="12" r="8.5"/><path d="M12 7.2V12l3.2 2"/>', 'Lädt nach Strompreis'],
+  charge: ['<rect x="3" y="7" width="15.5" height="10" rx="2.2"/><path d="M21.2 10.6v2.8M11.6 8.9L8.6 12.4h4.2l-3 3.4"/>', 'Jetzt aus dem Netz'],
+  hold: ['<rect x="3" y="7" width="15.5" height="10" rx="2.2"/><path d="M21.2 10.6v2.8M9.2 10v4M12.3 10v4"/>', 'Speicher schonen'],
+};
 const MODES = { ccu: 'Automatisch', plan: 'Ladeautomatik', charge: 'Laden', hold: 'Halten' };
 const TABS = { home: 'Übersicht', prices: 'Strompreise', history: 'Verlauf', solar: 'Solar', control: 'Steuern', setup: 'Einstellungen', help: 'Hilfe' };
 const ASIDE = ['setup', 'help'];             // am Handy oben rechts statt in der Leiste
@@ -138,9 +144,9 @@ function showState() {
   $('#flowOut').toggleAttribute('hidden', !(s.grid < -5));
   const flow = w => w < -5 ? 'lädt mit ' + watt(-w) : w > 5 ? 'entlädt mit ' + watt(w) : 'in Ruhe';
   $('#total').innerHTML = s.soc == null ? '' : `<b>${num(s.soc, 0)} %${s.storedKwh == null ? '' : ' = ' + kwh(s.storedKwh)}</b><p>${esc(flow(s.batteryW))}${s.until ? ', reicht bis ca. ' + esc(s.until) + ' Uhr' : ''}</p>`;
-  $('#batteries').innerHTML = s.batteries.map(b => `<div class="tile"><small>${esc(b.name)}</small><br><b>${num(b.soc, 0)} %</b> <small>${b.size ? kwh(b.kwh) + ' von ' + num(b.size, 1) : ''}</small>
+  $('#batteries').innerHTML = s.batteries.map(b => `<div class="tile"><small>${esc(b.name)}</small><br><b>${num(b.soc, 0)} %</b> <small class="nowrap">${b.size ? num(b.kwh) + ' von ' + num(b.size, 1) + ' kWh' : ''}</small>
     <div class="bar"><i style="width:${Math.max(0, Math.min(100, b.soc))}%"></i></div><small>${esc(flow(b.dc))}<br>Module: ${watt(b.pv)}</small></div>`).join('');
-  const m = $('#modeText'); if (m) { m.textContent = s.modeText; m.className = s.modeWarn ? 'warn' : 'muted'; }
+  const m = $('#modeText'); if (m) { m.textContent = s.modeText; m.className = s.modeWarn ? 'warn' : 'muted'; m.hidden = s.mode === 'plan' && !s.modeWarn; }
   document.querySelectorAll('.modes button').forEach(b => b.setAttribute('aria-checked', b.dataset.mode === s.mode));
 }
 
@@ -227,13 +233,13 @@ async function prices() {
   const opt = (v, t, cur) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${t}</option>`;
   const hour = cur => Array.from({ length: 24 }, (_, i) => opt(i, String(i).padStart(2, '0') + ':00', cur)).join('');
   view.innerHTML = `<h2>Betriebsart</h2>
-    <div class="modes" role="radiogroup" aria-label="Betriebsart">${Object.entries(MODES).map(([k, t]) => `<button role="radio" data-mode="${k}" aria-checked="${S.mode === k}">${t}</button>`).join('')}</div>
-    <p id="modeText" class="${S.modeWarn ? 'warn' : 'muted'}">${esc(S.modeText)}</p>
-    <h3 id="pHead"></h3><p id="pNote" class="muted"></p>
+    <div class="modes" role="radiogroup" aria-label="Betriebsart">${Object.entries(MODES).map(([k, t]) => `<button role="radio" data-mode="${k}" aria-checked="${S.mode === k}"><svg viewBox="0 0 24 24" aria-hidden="true">${MODE_INFO[k][0]}</svg><b>${t}</b><small>${MODE_INFO[k][1]}</small></button>`).join('')}</div>
+    <p id="modeText" class="${S.modeWarn ? 'warn' : 'muted'}" ${S.mode === 'plan' && !S.modeWarn ? 'hidden' : ''}>${esc(S.modeText)}</p>
+    <h3 id="pHead">Lade Strompreise …</h3><p id="pNote"></p><details id="pWhy" class="slim" hidden><summary>So wurde gerechnet</summary><p id="pMore" class="muted"></p></details>
     <div id="pStats" class="stats"></div><div id="pChart" data-label="Strompreise der kommenden 24 Stunden"></div><div id="pLegend" class="legend"></div>
     <div id="pTimes" class="times"></div><p id="pSun" class="muted"></p>
-    <div class="row" id="pApplyRow"><button class="btn" id="pApply">Diesen Vorschlag einmal übernehmen</button><span id="pApplyText" class="muted" role="status"></span></div>
-    <form id="pForm">
+    <div class="row" id="pApplyRow" hidden><button class="btn" id="pApply">Diesen Vorschlag einmal übernehmen</button><span id="pApplyText" class="muted" role="status"></span></div>
+    <h3>Einstellungen zum Laden</h3><form id="pForm">
       <div class="fields">
         <label class="field"><span>Laden aus dem Netz</span><select name="priceHours">${opt(0, 'Nach Bedarf', C.priceHours)}${Array.from({ length: 8 }, (_, i) => opt(i + 1, i ? `${i + 1} günstigste Stunden` : 'Günstigste Stunde', C.priceHours)).join('')}</select><small>„Nach Bedarf“ rechnet mit Verbrauch, Sonne und Ladestand.</small></label>
         <label class="field"><span>Preisabstand (ct/kWh)</span><input name="priceSpread" inputmode="decimal" placeholder="wird berechnet" value="${field(C.priceSpread)}"><small>So viel teurer muss es sein, damit der Speicher genutzt wird. Dein Wert gilt auch, wenn er sich nicht rechnet.</small></label>
@@ -243,8 +249,7 @@ async function prices() {
       <details><summary>Weitere Kosten und Tarif</summary>
         <div class="fields">
           <label class="field"><span>Andere Zuschläge zu einer Tageszeit</span><input name="priceExtraLow" inputmode="decimal" placeholder="keine" value="${field(C.priceExtraLow)}"><small>Zum Beispiel günstigeres Netzentgelt in der Nacht.</small></label>
-          <label class="field"><span>von</span><select name="lowFrom">${hour(C.lowFrom)}</select></label>
-          <label class="field"><span>bis</span><select name="lowTo">${hour(C.lowTo)}</select></label>
+          <div class="field"><span>Diese gelten von / bis</span><div class="two"><select name="lowFrom" aria-label="von">${hour(C.lowFrom)}</select><select name="lowTo" aria-label="bis">${hour(C.lowTo)}</select></div></div>
           <label class="field"><span>Verluste (%)</span><input name="lossPercent" inputmode="decimal" value="${field(C.lossPercent)}"><small>Laden und Entladen zusammen. Gemessen wurden 21 bis 30 %.</small></label>
           <label class="field"><span>Abnutzung (ct/kWh)</span><input name="wearCent" inputmode="decimal" value="${field(C.wearCent)}"><small>Was dir der Verschleiß des Speichers je geladener kWh wert ist. 0 = nicht einrechnen.</small></label>
           <label class="field"><span>Preiszone</span><select name="priceZone">${opt('DE-LU', 'Deutschland', C.priceZone)}${opt('AT', 'Österreich', C.priceZone)}</select></label>
@@ -254,7 +259,7 @@ async function prices() {
         <label class="check"><input type="checkbox" name="priceForecast" ${C.priceForecast ? 'checked' : ''}><span>Preisprognose zeigen, solange die Preise für morgen fehlen<br><small>Die Ladeautomatik plant nur mit echten Preisen.</small></span></label>
       </details><p id="pSaved" class="muted" role="status"></p>
     </form>
-    <details><summary>Preise als Tabelle</summary><div class="scroll" id="pTable"></div></details>
+    <details><summary>Preise als Tabelle</summary><div class="grid" id="pTable"></div></details>
     <p id="pSource" class="muted"></p>`;
   $('.modes').onclick = e => { const b = e.target.closest('button'); if (b) setMode(b); };
   $('#pForm').onsubmit = e => e.preventDefault();
@@ -291,16 +296,34 @@ async function loadPrices() {
   let p; try { p = await api('prices'); } catch (e) { notice(e.message); return; }
   if (tab !== 'prices' || !$('#pChart')) return;
   P = p;
-  $('#pHead').textContent = p.head; $('#pNote').textContent = p.note; $('#pSun').textContent = p.sun || ''; $('#pSource').textContent = p.source;
+  $('#pHead').textContent = p.head; { const at = p.note.search(/Erwartet in |Gerechnet mit /), more = at >= 0 ? p.note.slice(at) : ''; $('#pNote').textContent = (at >= 0 ? p.note.slice(0, at) : p.note).trim().replace(/^Grund: /, ''); $('#pMore').textContent = more; $('#pWhy').hidden = !more; } $('#pSun').textContent = p.sun || ''; $('#pSource').textContent = p.source;
   $('#pApplyRow').hidden = S.mode !== 'ccu' || !p.slots.length;
   $('#pStats').innerHTML = p.points.length ? [['Jetzt', p.now], ['Tiefstpreis', p.min], ['Höchstpreis', p.max], ['Durchschnitt', p.average]].map(([t, v]) => `<div class="tile"><small>${t}</small><br><b>${num(v)}</b> <small>ct/kWh</small></div>`).join('') : '';
   $('#pTimes').innerHTML = [['charge', 'Laden', p.charge], ['hold', 'Halten', p.hold]].filter(x => x[2].length).map(([k, t, l]) => `<div class="tile" style="--c:var(--${k})"><small>${p.planned ? 'Geplant' : 'Vorschlag'}: ${t}</small>${l.map(x => `<div>${esc(x)}</div>`).join('')}</div>`).join('');
   const kinds = ['charge', 'hold', 'use'].filter(k => p.points.some(x => x.kind === k));
-  $('#pLegend').innerHTML = kinds.map(k => `<span style="--c:var(--${k})"><i></i>${KIND[k]}</span>`).join('') + (p.points.some(x => x.guess) ? '<span class="muted">blass = Prognose</span>' : '');
-  $('#pTable').innerHTML = `<table><tr><th>Zeit</th><th>ct/kWh</th><th>Plan</th></tr>${p.points.map(x => `<tr><td>${clock(x.time)}${x.guess ? ' (Prognose)' : ''}</td><td>${num(x.cent)}</td><td>${{ charge: 'Laden', hold: 'Halten', use: 'Nutzen' }[x.kind] || ''}</td></tr>`).join('')}</table>`;
+  $('#pLegend').innerHTML = kinds.map(k => `<span style="--c:var(--${k})"><i></i>${{ charge: 'Kaufen', hold: 'Halten', use: 'Nutzen' }[k]}</span>`).join('') + (p.points.some(x => x.guess) ? '<span class="muted">blass = Prognose</span>' : '');
+  $('#pTable').innerHTML = priceTable(p.points);
   const host = $('#pChart'), fresh = host.cloneNode(false); host.replaceWith(fresh);
   if (!p.points.length) { if (p.error) { fresh.innerHTML = '<button class="btn">Erneut versuchen</button>'; $('button', fresh).onclick = e => act(e.target, null, () => api('prices/reload', {})).then(loadPrices); } else setTimeout(loadPrices, 2000); return; }
   priceChart(fresh, p);
+}
+
+/** Eine Zeile je Stunde mit den vier Viertelstunden, eingefärbt nach Plan. */
+function priceTable(points) {
+  if (!points.length) return '';
+  const rows = [];
+  for (const x of points) { const k = x.time.slice(0, 13); if (rows.at(-1)?.k !== k) rows.push({ k, q: {} }); rows.at(-1).q[x.time.slice(14, 16)] = x; }
+  const quarters = ['00', '15', '30', '45'], today = points[0].time.slice(0, 10);
+  const hourly = rows.every(r => { const v = Object.values(r.q); return v.every(x => x.cent === v[0].cent && x.kind === v[0].kind); }), cols = hourly ? 1 : 4;
+  const cell = (x, span) => x ? `<td colspan="${span}" class="${x.guess ? 'guess' : ''}" ${x.kind ? `style="--c:var(--${x.kind})"` : ''}><span>${num(x.cent)}</span></td>` : `<td></td>`;
+  let day = today, out = '';
+  for (const r of rows) {
+    const d = r.k.slice(0, 10), h = r.k.slice(11, 13);
+    if (d !== day) { day = d; out += `<tr class="day"><td colspan="${cols + 1}">Morgen, ${d.slice(8, 10)}.${d.slice(5, 7)}.</td></tr>`; }
+    out += `<tr><td>${h}${hourly ? '–' + String((+h + 1) % 24).padStart(2, '0') : ''} Uhr</td>${hourly ? cell(Object.values(r.q)[0], 1) : quarters.map(m => cell(r.q[m], 1)).join('')}</tr>`;
+  }
+  return `<p class="muted">Preise in ct/kWh${hourly ? '' : ' je Viertelstunde'}. Die Farbe zeigt Kaufen, Halten oder Nutzen wie im Diagramm.${points.some(x => x.guess) ? ' Blasse Schrift = Prognose.' : ''}</p>
+    <table><thead><tr><th>Heute</th>${hourly ? '<th>Preis</th>' : quarters.map(m => `<th>:${m}</th>`).join('')}</tr></thead><tbody>${out}</tbody></table>`;
 }
 
 function priceChart(host, p) {
@@ -413,7 +436,7 @@ async function solar(edit) {
   if (!s.days) { body.innerHTML = `<p>${s.error ? 'Die Solarprognose ist gerade nicht erreichbar: ' + esc(s.error) : 'Lade Solarprognose …'}</p>`; if (!s.error) setTimeout(() => tab === 'solar' && solar(), 3000); return; }
   const sum = s.days.reduce((a, d) => a + d.kwh, 0);
   body.innerHTML = `<div class="stats">${[['Heute', s.days[0].kwh], ['Davon noch übrig', s.left], ['Morgen', s.days[1].kwh], ['7 Tage', sum]].map(([t, v]) => `<div class="tile"><small>${t}</small><br><b>${kwh(v)}</b></div>`).join('')}</div>
-    <div class="seg" id="sDays">${s.days.map((d, i) => `<button data-d="${i}" aria-pressed="${i === day}">${esc(d.name)}<br><small>${kwh(d.kwh)}</small></button>`).join('')}</div><h3 id="sHead"></h3><div id="sChart" data-label="Erwarteter Solarertrag je Stunde"></div>`;
+    <div class="ranges days" id="sDays">${s.days.map((d, i) => `<button data-d="${i}" aria-pressed="${i === day}" aria-label="${esc(d.name)}, ${kwh(d.kwh)}">${i ? esc(new Date(Date.now() + i * 864e5).toLocaleDateString('de-DE', { weekday: 'short' })) : 'Heute'}<b>${num(d.kwh)}</b></button>`).join('')}</div><h3 id="sHead"></h3><div id="sChart" data-label="Erwarteter Solarertrag je Stunde"></div>`;
   $('#sDays').onclick = e => { const b = e.target.closest('button'); if (b) { day = +b.dataset.d; solar(); } };
   const d = s.days[day], best = Array.from({ length: 24 }, (_, h) => Math.max(...s.days.map(x => x.hours[h]))), max = Math.max(50, ...best);
   let a = best.findIndex(v => v > 1), b = 23 - [...best].reverse().findIndex(v => v > 1); if (a < 0) [a, b] = [6, 18];
@@ -478,7 +501,7 @@ async function control() {
       <label class="field"><span>Pause ab (kWh Sonne am Tag)</span><input name="dayKwh" inputmode="decimal" placeholder="${w.autoKwh ? num(w.autoKwh) + ', automatisch' : ''}" value="${field(w.dayKwh)}"><small>Schnitt der nächsten drei Tage. Leer = halbe Speicherkapazität.</small></label>
       ${day('from', 'Nur im Zeitraum von', w.from)}${day('to', 'bis einschließlich', w.to)}</div><p class="muted">Gilt jedes Jahr, auch über Silvester. Leer = ganzjährig.</p>
       <label class="check"><input type="checkbox" name="useForecast" ${w.useForecast ? 'checked' : ''}><span>Solarprognose einbeziehen<br><small>Pausiert bei genug Sonne. Dafür müssen unter „Solar“ deine Module eingetragen sein.</small></span></label>
-      <div class="row"><button class="btn">Wintermodus speichern</button><span id="wText" class="muted" role="status"></span></div></form>`;
+      <div class="row"><button class="btn main">Wintermodus speichern</button><span id="wText" class="muted" role="status"></span></div></form>`;
   if ($('#cPick')) $('#cPick').onclick = e => { const b = e.target.closest('button'); if (b) { ccu = b.dataset.c; control(); } };
   $('#wForm').onsubmit = async e => {
     e.preventDefault(); const f = e.target, on = f.enabled.checked, date = n => f[n + 'D'].value || f[n + 'M'].value ? `${f[n + 'M'].value}-${f[n + 'D'].value}` : '';
@@ -530,10 +553,10 @@ async function loadCcu(message) {
 async function setup() {
   let c, log; try { [c, log] = await Promise.all([api('settings'), api('log')]); } catch (e) { view.innerHTML = `<p class="warn">${esc(e.message)}</p>`; return; }
   if (tab !== 'setup') return;
-  view.innerHTML = `<h2>CCUs</h2>${S.ccus.map(x => `<div class="row tile"><span style="flex:1"><b>${x.name}</b> <small>${esc(x.serial)}<br>${esc(x.host)}, ${x.online ? 'verbunden' : 'antwortet nicht'}</small></span><button class="btn" data-remove="${esc(x.serial)}">Entfernen</button></div>`).join('')}
-    <form id="addCcu"><div class="fields"><label class="field"><span>IP-Adresse einer weiteren CCU</span><input name="host" placeholder="192.168.178.51" autocomplete="off"></label></div><div class="row"><button class="btn">Hinzufügen</button><button type="button" class="btn" id="scan">Heimnetz durchsuchen</button><span id="ccuText" class="muted" role="status"></span></div></form>
+  view.innerHTML = `<h2>CCUs</h2>${S.ccus.map(x => `<div class="row tile"><span style="flex:1"><b>${x.name}</b><br><small>${esc(x.serial)}<br>${esc(x.host)}, ${x.online ? 'verbunden' : 'antwortet nicht'}</small></span><button class="btn" data-remove="${esc(x.serial)}">Entfernen</button></div>`).join('')}
+    <form id="addCcu"><label class="field" for="newHost"><span>IP-Adresse einer weiteren CCU</span></label><div class="inline"><input id="newHost" name="host" placeholder="192.168.178.51" autocomplete="off"><button class="btn">Hinzufügen</button></div><div class="row"><button type="button" class="btn" id="scan">Heimnetz durchsuchen</button><span id="ccuText" class="muted" role="status"></span></div></form>
     <h3>Namen der Module</h3><form id="names"><div class="fields">${S.batteries.map(b => `<label class="field"><span>${esc(b.serial.split('-').pop())}, Speicher ${b.number}</span><input name="${esc(b.key)}" maxlength="40" placeholder="z. B. Garagendach" value="${esc(c.pvNames[b.key] || '')}"></label>`).join('')}</div></form>
-    <h3>Darstellung</h3><div class="seg" id="theme">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Wie das Gerät']].map(([k, t]) => `<button data-t="${k}" aria-pressed="${k === theme}">${t}</button>`).join('')}</div>
+    <h3>Darstellung</h3><div class="ranges three" id="theme">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Wie das Gerät']].map(([k, t]) => `<button data-t="${k}" aria-pressed="${k === theme}">${t}</button>`).join('')}</div>
     <h3>Home Assistant (MQTT)</h3><p class="muted">Meldet Betriebsart, Strompreis und Plan als Gerät an Home Assistant. Die Betriebsart lässt sich dort umschalten, auch von EOS oder eigenen Automationen. Stand: <b id="mState">${esc(S.mqtt)}</b></p>
     <form id="mqtt"><label class="check"><input type="checkbox" name="mqttEnabled" ${c.mqttEnabled ? 'checked' : ''}><span>Verbinden</span></label>
       <details><summary>Eigener Broker</summary><p class="muted">Als App in Home Assistant leer lassen, dann wird der eingebaute Broker benutzt.</p><div class="fields"><label class="field"><span>Adresse</span><input name="mqttHost" value="${esc(c.mqttHost)}" autocomplete="off"></label><label class="field"><span>Port</span><input name="mqttPort" inputmode="numeric" value="${c.mqttPort}"></label>
