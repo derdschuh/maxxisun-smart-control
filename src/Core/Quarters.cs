@@ -13,6 +13,8 @@ public static class Quarters
     /// deshalb werden kurze Schnipsel zusammengefasst.
     /// </summary>
     public const int MaxWindows = 12;
+    /// <summary>Beim Planen eins weniger: Ein Fenster über Mitternacht muss für die CCU geteilt werden.</summary>
+    public const int PlanWindows = MaxWindows - 1;
 
     /// <summary>Beginn der Viertelstunde, in der <paramref name="t"/> liegt.</summary>
     public static DateTime Floor(DateTime t) => t.Date.AddMinutes(((int)t.TimeOfDay.TotalMinutes) / 15 * 15);
@@ -56,7 +58,7 @@ public static class Quarters
     /// Ladezeiten bleiben dabei erhalten. Sind es danach noch zu viele Fenster, werden nach und nach auch längere Schnipsel geschluckt.
     /// </summary>
     /// <param name="modes">je Viertelstunde 'C' = laden, 'H' = halten, 'A' = automatisch</param>
-    public static void Smooth(char[] modes, int maxWindows = MaxWindows)
+    public static void Smooth(char[] modes, int maxWindows = PlanWindows)
     {
         List<(int From, int To)> Runs()
         {

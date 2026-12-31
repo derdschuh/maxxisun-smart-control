@@ -92,9 +92,24 @@ public sealed class PriceService
     private List<(DateTime Hour, double Cent, bool Guess)> Upcoming()
     {
         var known = Known.Where(p => p.Hour >= From && p.Hour < From.AddDays(1)).Select(p => (p.Hour, p.Cent, Guess: false)).ToList();
+        return Priced(WithForecast(known));
+    }
+
+    /// <summary>Alles, was über die Preise bekannt ist, auch über die angezeigten 24 Stunden hinaus: Sonst fehlt der Planung der nächste teure Abend.</summary>
+    private List<(DateTime Hour, double Cent, bool Guess)> Horizon(bool forecast)
+    {
+        var known = Known.Where(p => p.Hour >= From).Select(p => (p.Hour, p.Cent, Guess: false)).ToList();
+        return Priced(forecast ? WithForecast(known) : known);
+    }
+
+    private List<(DateTime Hour, double Cent, bool Guess)> Priced(List<(DateTime Hour, double Cent, bool Guess)> list) =>
+        list.Select(p => (p.Hour, Full ? Final(p.Hour, p.Cent) : p.Cent, p.Guess)).ToList();
+
+    private List<(DateTime Hour, double Cent, bool Guess)> WithForecast(List<(DateTime Hour, double Cent, bool Guess)> known)
+    {
         if (_settings.PriceForecast && known.Count > 0)
             known.AddRange((_settings.PriceHourly ? Quarters.Hourly(_forecast) : _forecast).Where(p => p.Hour > known[^1].Hour && p.Hour < From.AddDays(1)).Select(p => (p.Hour, p.Cent, true)).ToList());
-        return known.Select(p => (p.Hour, Full ? Final(p.Hour, p.Cent) : p.Cent, p.Guess)).ToList();
+        return known;
     }
 
     public async Task LoadAsync(bool force)
@@ -261,8 +276,9 @@ public sealed class PriceService
         }
         else if (ByNeed)
         {
-            var need = NeedHours(day, out head, out note, out _);
-            (best, hold) = (need.Hours, need.Holds);
+            var need = NeedHours(Horizon(true), out head, out note, out _);
+            bool Shown24(DateTime h) => h < From.AddDays(1);
+            (best, hold) = (need.Hours.Where(Shown24).ToHashSet(), need.Holds.Where(Shown24).ToHashSet());
             if (guessAt >= 0) note += $" Ab {When(firstGuess)} Uhr Prognosepreise.";
         }
         else
@@ -294,7 +310,7 @@ public sealed class PriceService
     /// <summary>Rechnet einen Endpreis in die Einheit des Diagramms um.</summary>
     private double Shown(double final) => Full ? final : (final - AssumedExtra) / (1 + Vat);
 
-    /// <summary>Preisgrenzen als Linien. Die Automatik wählt je Kalendertag, der Vorschlag aus den kommenden 24 Stunden.</summary>
+    /// <summary>Preisgrenzen als Linien. Die Automatik plant gleitend mit allen bekannten Preisen, der Vorschlag mit den kommenden 24 Stunden.</summary>
     private List<PriceLine> Limits(List<(DateTime Hour, double Cent, bool Guess)> day)
     {
         var lines = new List<PriceLine>();
@@ -304,14 +320,10 @@ public sealed class PriceService
             lines.Add(new(Shown(p.Buy), "charge", from, to));
             lines.Add(new(Shown(p.Use), "use", from, to));
         }
-        if (!A.Enabled) Add(ChargeNeed.Pick(Calc(day), Count, Costs, true), 0, day.Count);
-        else foreach (var (date, p) in PickDays()) Add(p, day.FindIndex(x => x.Hour.Date == date), day.FindLastIndex(x => x.Hour.Date == date && !x.Guess) + 1);
+        if (A.Enabled && A.PlannedAt is not null && A.Buy > 0) Add(new(new(), new(), A.Buy, A.Use), 0, day.FindLastIndex(x => !x.Guess) + 1);
+        else Add(ChargeNeed.Pick(Calc(day), Count, Costs, true), 0, day.Count);
         return lines;
     }
-
-    /// <summary>Feste Ladestunden für die Automatik: je Kalendertag die günstigsten, damit sich die Auswahl im Lauf des Tages nicht verschiebt.</summary>
-    private List<(DateTime Date, PriceLines Pick)> PickDays() => Known.GroupBy(p => p.Hour.Date).Where(g => g.Key == DateTime.Today || (g.Key > DateTime.Today && g.Count() >= Quarters.PerDay - 8))
-        .Select(g => (g.Key, ChargeNeed.Pick(g.Select(p => (p.Hour, Final(p.Hour, p.Cent))).ToList(), Count, Costs, _settings.PlanHolds)!)).ToList();
 
     private string LimitText(List<(DateTime Hour, double Cent, bool Guess)> day)
     {
@@ -436,18 +448,19 @@ public sealed class PriceService
         if (Stale) await LoadAsync(false);
         if (!ByNeed)
         {
-            if (_prices.Count == 0 || PickDays() is not { Count: > 0 } days) return Bad("Die Preisdienste sind gerade nicht erreichbar");
-            var next = days.FirstOrDefault(d => d.Pick.Hours.Any(h => h + Quarters.Length > DateTime.Now), days[^1]).Pick;
+            if (ChargeNeed.PickRolling(Calc(Horizon(false)), Count, Costs, _settings.PlanHolds, A.Done, A.Paid) is not { } next) return Bad("Die Preisdienste sind gerade nicht erreichbar");
+            int done = A.Done.Count(t => t < From && t > From.AddDays(-1));
             string N(double v) => Shown(v).ToString("N1", De);
             double real = Costs.RealCost(next.Buy);
-            return new(days.SelectMany(d => d.Pick.Hours).OrderBy(h => h).ToList(), days.SelectMany(d => d.Pick.Holds).OrderBy(h => h).ToList(), _prices[^1].Hour + Quarters.Length,
+            return new(next.Hours.OrderBy(h => h).ToList(), next.Holds.OrderBy(h => h).ToList(), _prices[^1].Hour + Quarters.Length,
                 $"Laden bis {N(next.Buy)}, Speicher nutzen ab {N(next.Use)} ct/kWh",
-                $"Je Tag die {(_settings.PriceHours == 1 ? "günstigste Stunde" : $"{_settings.PriceHours} günstigsten Stunden")}, ohne Rücksicht auf Sonne und Ladestand." +
-                (Costs.Spread is not null && next.Use < real - 0.05 ? $" Hinweis: Mit Verlusten und Abnutzung rechnet es sich erst ab {N(real)} ct/kWh." : ""));
+                $"Die {(_settings.PriceHours == 1 ? "günstigste Stunde" : $"{_settings.PriceHours} günstigsten Stunden")} in jeweils 24 Stunden, ohne Rücksicht auf Sonne und Ladestand." +
+                (done > 0 ? $" In den letzten 24 Stunden schon geladen: {Duration(done)}." : "") +
+                (Costs.Spread is not null && next.Use < real - 0.05 ? $" Hinweis: Mit Verlusten und Abnutzung rechnet es sich erst ab {N(real)} ct/kWh." : ""), Buy: next.Buy, Use: next.Use);
         }
         await SolarForecast.RefreshAsync();
         await UpdateNeedAsync(true);
-        var day = Upcoming().Where(p => !p.Guess).ToList();
+        var day = Horizon(false);
         if (day.Count == 0) return Bad("Die Preisdienste sind gerade nicht erreichbar");
         var plan = NeedHours(day, out var head, out var note, out var ok);
         return ok ? new(plan.Hours.OrderBy(h => h).ToList(), plan.Holds.OrderBy(h => h).ToList(), _prices[^1].Hour + Quarters.Length, head, note) : Bad(note.Length > 0 ? note : head);

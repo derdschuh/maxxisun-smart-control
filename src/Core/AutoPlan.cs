@@ -17,6 +17,13 @@ public sealed class AutoPlanSettings
     public List<DateTime> Holds { get; set; } = new();
     /// <summary>„charge“ oder „hold“: von Hand oder von Home Assistant vorgegeben statt berechnet. Leer = Ladeautomatik.</summary>
     public string Override { get; set; } = "";
+    /// <summary>Viertelstunden der letzten 24 Stunden, in denen ein Ladefenster der Automatik in der CCU aktiv war.</summary>
+    public List<DateTime> Done { get; set; } = new();
+    /// <summary>Preisgrenzen (Endpreis) der letzten Planung mit festen Ladestunden; 0 = keine.</summary>
+    public double Buy { get; set; }
+    public double Use { get; set; }
+    /// <summary>Preisgrenze, zu der zuletzt wirklich geladen wurde.</summary>
+    public double Paid { get; set; }
     public string Head { get; set; } = "";
     public string Note { get; set; } = "";
     public Dictionary<string, AutoPlanState> States { get; set; } = new();
@@ -30,10 +37,13 @@ public sealed class AutoPlanState
     public List<PlanSlot> Slots { get; set; } = new();
     /// <summary>Enddatum, das mit in die CCU geschrieben wurde.</summary>
     public DateTime End { get; set; }
+    /// <summary>Zuletzt gesendeter Plan, den die CCU nicht bestätigt hat. Kommt er doch noch an, ist das keine fremde Änderung.</summary>
+    public List<PlanSlot> Tried { get; set; } = new();
+    public bool Ours(string? mode, List<PlanSlot> inCcu) => mode == "time" && Tried.Count > 0 && inCcu.Count > 0 && inCcu.All(Tried.Contains);
 }
 
 /// <summary>Ergebnis einer Berechnung. <paramref name="Error"/> gesetzt = konnte nicht planen.</summary>
-public sealed record AutoResult(List<DateTime> Hours, List<DateTime> Holds, DateTime PricesUntil, string Head, string Note, string? Error = null);
+public sealed record AutoResult(List<DateTime> Hours, List<DateTime> Holds, DateTime PricesUntil, string Head, string Note, string? Error = null, double Buy = 0, double Use = 0);
 
 /// <summary>
 /// Plant das Netzladen selbstständig: sobald neue Börsenpreise da sind und sonst alle zwei Stunden. In die CCU geschrieben
@@ -132,6 +142,7 @@ public sealed class AutoPlan
                 else
                 {
                     (A.Hours, A.Holds, A.PricesUntil, A.Head, A.Note, A.PlannedAt) = (r.Hours, r.Holds, r.PricesUntil, r.Head, r.Note, _again ? null : now);
+                    if (A.Override.Length == 0) (A.Buy, A.Use) = (r.Buy, r.Use);
                     _settings.Save();
                 }
             }
@@ -142,8 +153,20 @@ public sealed class AutoPlan
                 await ApplyAsync(now);
                 if (!_failed) (Error, _retry) = (null, DateTime.MinValue);
             }
+            NoteCharging(now);
         }
         finally { _busy = false; Changed?.Invoke(); }
+    }
+
+    /// <summary>Merkt sich, wann wirklich ein Ladefenster lief, damit feste Ladestunden nicht doppelt geladen werden.</summary>
+    private void NoteCharging(DateTime now)
+    {
+        var q = Quarters.Floor(now);
+        int m = (int)q.TimeOfDay.TotalMinutes;
+        if (!A.Enabled || A.Override.Length > 0 || A.Done.Contains(q) || !A.States.Values.Any(s => s.Active && s.Slots.Any(x => x.Mode == "charge" && x.Start <= m && m < x.End))) return;
+        A.Done = A.Done.Where(t => t > q.AddDays(-1) && t < q).Append(q).ToList();
+        A.Paid = A.Buy;
+        _settings.Save();
     }
 
     /// <summary>
@@ -179,7 +202,7 @@ public sealed class AutoPlan
             // Nach dem Enddatum darf die CCU den Plan von sich aus beendet haben
             bool ended = s.Active && now >= s.End && mode != "time";
             if (ended) s = new AutoPlanState();
-            if (known && !ended && (s.Active ? mode != "time" || !inCcu.SequenceEqual(s.Slots) : mode is "time" or "price"))
+            if (known && !ended && !s.Ours(mode, inCcu) && (s.Active ? mode != "time" || !inCcu.SequenceEqual(s.Slots) : mode is "time" or "price"))
             {
                 // Von Hand oder in der App geändert: nicht dagegen arbeiten, den neuen Stand so lassen
                 Conflict = "Zeitplan oder Ladestrategie wurden an anderer Stelle geändert. Die Steuerung hat sich deshalb ausgeschaltet.";
@@ -198,7 +221,13 @@ public sealed class AutoPlan
             var changes = slots.Count == 0 ? new JsonObject { ["chargePlan"] = "none" }
                 : new JsonObject { ["chargingPlans"] = ChargePlan.Build(set, slots, end) };
             if (slots.Count > 0 && mode != "time") changes["chargePlan"] = "time";
-            if (!await WriteAsync(c, set, changes, slots)) continue;
+            if (!await WriteAsync(c, set, changes, slots))
+            {
+                s.Tried = slots;
+                A.States[c.Serial] = s;
+                _settings.Save();
+                continue;
+            }
             A.States[c.Serial] = new AutoPlanState { Active = slots.Count > 0, Slots = slots, End = end };
             _settings.Save();
             Log?.Invoke($"Ladeautomatik {c.Short}: " + (slots.Count == 0 ? "kein Laden oder Halten, Ladestrategie „Automatisch“" : ChargePlan.Text(slots)));
@@ -226,11 +255,11 @@ public sealed class AutoPlan
         foreach (var (serial, s) in A.States.ToList())
         {
             var c = _settings.Ccus.FirstOrDefault(x => x.Serial == serial);
-            if (s.Active && c is { Host.Length: > 0 })
+            if ((s.Active || s.Tried.Count > 0) && c is { Host.Length: > 0 })
             {
                 var root = await CcuHttp.GetSettingsAsync(c.Host);
                 if (root?["settings"] is not JsonObject set || J.Str(root, "serial") != serial) { Fail($"CCU {c.Short} ist nicht erreichbar"); continue; }
-                if (J.Str(set, "chargePlan") == "time" && ChargePlan.Read(set).SequenceEqual(s.Slots) &&
+                if (J.Str(set, "chargePlan") == "time" && (ChargePlan.Read(set).SequenceEqual(s.Slots) || s.Ours("time", ChargePlan.Read(set))) &&
                     !await WriteAsync(c, set, new JsonObject { ["chargePlan"] = "none" }, new())) continue;
                 Log?.Invoke($"Ladeautomatik {c.Short}: Zeitplan beendet, Ladestrategie „Automatisch“");
             }
@@ -245,10 +274,8 @@ public sealed class AutoPlan
         CcuHttp.AddEditTokens(changes, set);
         var (ok, msg) = await CcuHttp.PatchSettingsAsync(c.Host, c.Serial, changes);
         if (!ok) { Fail(msg); return false; }
-        // zurücklesen und vergleichen
-        if ((await CcuHttp.GetSettingsAsync(c.Host))?["settings"] is JsonObject after &&
-            J.Str(after, "chargePlan") == (expected.Count > 0 ? "time" : "none") && (expected.Count == 0 || ChargePlan.Read(after).SequenceEqual(expected))) return true;
-        Fail($"CCU {c.Short} hat den Zeitplan nicht übernommen");
+        if (await ChargePlan.ConfirmAsync(c.Host, expected) is not string why) return true;
+        Fail($"CCU {c.Short} {why}");
         return false;
     }
 

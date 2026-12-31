@@ -143,12 +143,85 @@ public static class ChargeNeed
     public static PriceLines? Pick(IReadOnlyList<(DateTime Hour, double Price)> hours, int count, NeedCosts c, bool holds)
     {
         if (hours.Count == 0 || count <= 0) return null;
-        var charge = hours.OrderBy(h => h.Price).ThenBy(h => h.Hour).Take(count).ToList();
-        double buy = charge.Max(h => h.Price), use = c.UseFrom(buy);
-        var set = charge.Select(h => h.Hour).ToHashSet();
+        return Best(hours, rank => PickBy(hours, rank, count, c, holds));
+    }
+
+    /// <summary>
+    /// Springen die Preise in jeder Stunde stark, entstehen viele einzelne Viertelstunden, die beim Zusammenfassen verloren gehen.
+    /// Dann wird nach dem Mittel der Stunde ausgewählt.
+    /// </summary>
+    private static PriceLines Best(IReadOnlyList<(DateTime Hour, double Price)> hours, Func<IReadOnlyList<(DateTime Hour, double Price)>, (PriceLines Lines, int Wanted)> pick)
+    {
+        var (exact, wanted) = pick(hours);
+        if (Math.Abs(exact.Hours.Count - wanted) <= 1) return exact;
+        var (hourly, hourlyWanted) = pick(Quarters.Hourly(hours));
+        return Math.Abs(hourly.Hours.Count - hourlyWanted) < Math.Abs(exact.Hours.Count - wanted) ? hourly : exact;
+    }
+
+    private static (PriceLines, int) PickBy(IReadOnlyList<(DateTime Hour, double Price)> hours, IReadOnlyList<(DateTime Hour, double Price)> rank, int count, NeedCosts c, bool holds)
+    {
+        var set = rank.OrderBy(h => h.Price).ThenBy(h => h.Hour).Take(count).Select(h => h.Hour).ToHashSet();
+        var charge = hours.Where(h => set.Contains(h.Hour)).ToList();
+        double buy = charge.Max(h => h.Price);
+        return (Build(hours, set, buy, c.UseFrom(buy), holds), set.Count);
+    }
+
+    /// <summary>
+    /// Feste Ladedauer, gleitend geplant: die günstigsten Viertelstunden, aber in keinem Zeitraum von 24 Stunden mehr als <paramref name="count"/>.
+    /// So wartet das Laden auf ein tieferes Tal am nächsten Tag, statt an jedem Kalendertag neu zu beginnen.
+    /// </summary>
+    /// <param name="done">Viertelstunden, in denen schon geladen wurde</param>
+    /// <param name="paid">Preisgrenze, zu der dabei gekauft wurde; 0 = unbekannt</param>
+    public static PriceLines? PickRolling(IReadOnlyList<(DateTime Hour, double Price)> hours, int count, NeedCosts c, bool holds, IEnumerable<DateTime> done, double paid)
+    {
+        if (hours.Count == 0 || count <= 0) return null;
+        return Best(hours, rank => RollBy(hours, rank, count, c, holds, done, paid));
+    }
+
+    private static (PriceLines, int) RollBy(IReadOnlyList<(DateTime Hour, double Price)> hours, IReadOnlyList<(DateTime Hour, double Price)> rank, int count, NeedCosts c, bool holds, IEnumerable<DateTime> done, double paid)
+    {
+        var day = TimeSpan.FromDays(1);
+        DateTime first = hours[0].Hour, tail = hours[^1].Hour + Quarters.Length - day;
+        var taken = done.Where(t => t < first && t > first - day).ToHashSet();
+        if (taken.Count == 0) paid = 0;
+        var set = new HashSet<DateTime>();
+        // Bei fast gleichen Preisen zählt die Reihenfolge, damit zusammenhängende Ladezeiten entstehen
+        foreach (var h in rank.OrderBy(h => Math.Round(h.Price * 2)).ThenBy(h => h.Hour))
+        {
+            // Gibt es in den 24 Stunden danach genug billigere Zeit, lohnt sich das Warten
+            var from = h.Hour < tail ? h.Hour : tail;
+            if (rank.Count(x => x.Hour >= from && x.Hour < from + day && x.Price < h.Price - 0.5) >= count) continue;
+            // Jeder 24-Stunden-Zeitraum, in den diese Viertelstunde fällt, beginnt bei ihr oder bei einer davor
+            var near = taken.Where(t => (t - h.Hour).Duration() < day).Append(h.Hour).ToList();
+            if (near.Where(s => s <= h.Hour).Any(s => near.Count(t => t >= s && t < s + day) > count)) continue;
+            taken.Add(h.Hour);
+            set.Add(h.Hour);
+        }
+        var charge = hours.Where(h => set.Contains(h.Hour)).ToList();
+        // Es zählt das nächste Tal. Wurde davor billiger gekauft, darf der Speicher auch schon ab diesem Preis arbeiten
+        double buy = paid > 0 ? paid : hours.Min(h => h.Price);
+        if (charge.Count > 0) { var start = charge.Min(h => h.Hour); buy = charge.Where(h => h.Hour < start + day).Max(h => h.Price); }
+        return (Build(hours, set, buy, c.UseFrom(paid > 0 ? Math.Min(paid, buy) : buy), holds), set.Count);
+    }
+
+    private static PriceLines Build(IReadOnlyList<(DateTime Hour, double Price)> hours, HashSet<DateTime> set, double buy, double use, bool holds)
+    {
         var row = hours.OrderBy(h => h.Hour).ToList();
         var modes = row.Select(h => set.Contains(h.Hour) ? 'C' : holds && h.Price < use ? 'H' : 'A').ToArray();
         Quarters.Smooth(modes);
+        // Beim Zusammenfassen kann Ladezeit dazukommen: an den teuersten Rändern wieder kürzen
+        for (int extra = modes.Count(m => m == 'C') - set.Count; extra > 0; extra--)
+        {
+            int cut = -1, near = -1;
+            for (int i = 0; i < modes.Length; i++)
+            {
+                if (modes[i] != 'C' || (cut >= 0 && row[i].Price <= row[cut].Price)) continue;
+                int n = i > 0 && modes[i - 1] != 'C' ? i - 1 : i + 1 < modes.Length && modes[i + 1] != 'C' ? i + 1 : -1;
+                if (n >= 0) (cut, near) = (i, n);
+            }
+            if (cut < 0) break;
+            modes[cut] = modes[near];
+        }
         HashSet<DateTime> Of(char m) => row.Where((_, i) => modes[i] == m).Select(h => h.Hour).ToHashSet();
         return new(Of('C'), Of('H'), buy, use);
     }

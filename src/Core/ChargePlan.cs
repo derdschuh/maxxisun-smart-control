@@ -67,6 +67,27 @@ public static class ChargePlan
         return plans;
     }
 
+    /// <summary>
+    /// Liest nach dem Schreiben zurück und vergleicht. Die CCU bekommt dafür ein paar Sekunden Zeit.
+    /// null = übernommen, sonst was nicht passt.
+    /// </summary>
+    public static async Task<string?> ConfirmAsync(string host, List<PlanSlot> expected)
+    {
+        string why = "";
+        for (int i = 0; i < 3; i++)
+        {
+            if (i > 0) await Task.Delay(1500);
+            if ((await CcuHttp.GetSettingsAsync(host))?["settings"] is not JsonObject after) { why = "hat geantwortet, ließ sich danach aber nicht mehr lesen"; continue; }
+            var mode = J.Str(after, "chargePlan");
+            var got = Read(after);
+            if (mode == (expected.Count > 0 ? "time" : "none") && (expected.Count == 0 || got.SequenceEqual(expected))) return null;
+            why = "hat den Zeitplan nicht übernommen: " + (expected.Count == 0 ? $"Ladestrategie steht weiter auf „{mode}“"
+                : got.Count != expected.Count ? $"{expected.Count} Zeitfenster gesendet, {got.Count} gespeichert"
+                : !got.SequenceEqual(expected) ? "gespeichert sind andere Zeitfenster" : $"Ladestrategie steht auf „{mode}“ statt „time“");
+        }
+        return why;
+    }
+
     public static string Iso(DateTime local) =>
         DateTime.SpecifyKind(local, DateTimeKind.Local).ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 

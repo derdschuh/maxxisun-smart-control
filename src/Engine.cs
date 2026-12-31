@@ -358,7 +358,11 @@ public sealed class Engine
             if (changes.Count == 0) continue;
             var after = await WriteAsync(c, s, changes);
             // Nicht auf HTTP 200 verlassen: zurücklesen und vergleichen
-            if (J.Str(after, "chargePlan") != mode || (slots.Count > 0 && !ChargePlan.Read(after).SequenceEqual(slots))) throw new UserError($"CCU {c.Short} hat geantwortet, den Zeitplan aber nicht übernommen.");
+            if (J.Str(after, "chargePlan") != mode || (slots.Count > 0 && !ChargePlan.Read(after).SequenceEqual(slots)))
+            {
+                if (await ChargePlan.ConfirmAsync(c.Host, slots) is string why) throw new UserError($"CCU {c.Short} {why}.");
+                after = await ReadAsync(c);
+            }
             _ccuSettings[c.Serial] = after;
             Log($"CCU {c.Short}: " + (slots.Count > 0 ? "Zeitplan " + ChargePlan.Text(slots) : "Zeitplan beendet"));
         }

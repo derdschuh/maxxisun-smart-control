@@ -116,7 +116,11 @@ public static class CcuHttp
                 Content = new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json")
             };
             using var resp = await Http.SendAsync(req, ct);
-            if (!resp.IsSuccessStatusCode) return (false, $"CCU antwortete mit HTTP {(int)resp.StatusCode}.");
+            if (!resp.IsSuccessStatusCode)
+            {
+                var why = System.Text.RegularExpressions.Regex.Replace(await resp.Content.ReadAsStringAsync(ct), @"\s+", " ").Trim();
+                return (false, $"CCU antwortete mit HTTP {(int)resp.StatusCode}" + (why.Length == 0 ? "." : $": {(why.Length > 150 ? why[..150] + " …" : why)}"));
+            }
 
             // Antwort sollte die gleiche Seriennummer zurückgeben (Schutz vor falschem Gerät)
             var txt = await resp.Content.ReadAsStringAsync(ct);

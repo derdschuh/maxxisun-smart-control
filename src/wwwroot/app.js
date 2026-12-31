@@ -281,7 +281,7 @@ async function setMode(b) {
   if (mode === S.mode) return;
   const text = {
     ccu: 'Die CCU regelt wieder selbst. Ein Zeitplan des Programms wird beendet.',
-    plan: `Das Programm schreibt ab jetzt selbstständig Ladezeiten in deine CCU. ${C?.priceHours ? `Der Speicher lädt jeden Tag in ${C.priceHours === 1 ? 'der günstigsten Stunde' : `den ${C.priceHours} günstigsten Stunden`} Strom aus dem Netz.` : 'Der Speicher lädt aus dem Netz, wenn es nach Preis, Verbrauch und Sonne passt.'}\n\nDas Programm muss dafür laufen. Ein vorhandener Zeitplan wird ersetzt. Sinnvoll ist das nur mit einem dynamischen Stromtarif.`,
+    plan: `Das Programm schreibt ab jetzt selbstständig Ladezeiten in deine CCU. ${C?.priceHours ? `Der Speicher lädt in jeweils 24 Stunden in ${C.priceHours === 1 ? 'der günstigsten Stunde' : `den ${C.priceHours} günstigsten Stunden`} Strom aus dem Netz.` : 'Der Speicher lädt aus dem Netz, wenn es nach Preis, Verbrauch und Sonne passt.'}\n\nDas Programm muss dafür laufen. Ein vorhandener Zeitplan wird ersetzt. Sinnvoll ist das nur mit einem dynamischen Stromtarif.`,
     charge: 'Der Speicher lädt ab sofort Strom aus dem Netz, egal wie teuer er gerade ist. Das gilt, bis du die Betriebsart wieder änderst.',
     hold: 'Der Speicher gibt nichts mehr ab, dein Haus läuft am Netz. Das gilt, bis du die Betriebsart wieder änderst.',
   }[mode];

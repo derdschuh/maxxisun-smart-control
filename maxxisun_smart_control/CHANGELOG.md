@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.1
+
+- „Nach Bedarf“ plant mit allen feststehenden Preisen statt nur mit den nächsten 24 Stunden und erkennt so auch den nächsten teuren Abend
+- Feste Ladestunden werden gleitend geplant: höchstens so viele Stunden in jeweils 24 Stunden. Das Laden wartet auf billigeren Strom nach Mitternacht
+- Ein Plan hat zusammen höchstens 12 Zeitfenster, auch über Mitternacht
+- Übernimmt die CCU einen Zeitplan nicht, steht der Grund in der Meldung. Das Programm gibt ihr außerdem etwas mehr Zeit
+
 ## 1.4.0
 
 - Home Assistant bekommt jetzt auch die Messwerte: PV, Hausverbrauch, Netz, Ladestand, Lade- und Entladeleistung, Temperatur und eingestellte Ladegrenzen
