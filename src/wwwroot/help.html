@@ -1,0 +1,64 @@
+<h2>Hilfe</h2>
+<p class="muted">Tippe auf ein Thema.</p>
+<details open><summary>Erste Schritte</summary>
+<ol>
+<li><b>CCU verbinden:</b> Beim ersten Start sucht das Programm deine CCU selbst. Findet es keine, trage ihre IP-Adresse ein. Sie steht in deinem Router.</li>
+<li><b>Zuschläge eintragen:</b> Unter „Strompreise“ gehören Netzentgelt, Steuern, Umlagen und Aufschlag aus deinem Vertrag hinein. Ohne sie zeigt das Programm nur den Börsenpreis.</li>
+<li><b>Module eintragen:</b> Unter „Solar“ Ort, Anzahl, Leistung, Neigung und Ausrichtung angeben. Dann plant die Ladeautomatik deinen Sonnenstrom mit ein.</li>
+<li><b>Betriebsart wählen:</b> Am Anfang steht sie auf „Automatisch“. Bis du sie umstellst, schreibt das Programm keinen Zeitplan in die CCU.</li>
+</ol></details>
+<details><summary>Welche Betriebsart nehme ich?</summary>
+<dl>
+<dt>Automatisch</dt><dd>Die CCU regelt selbst, wie ohne dieses Programm. Richtig bei festem Strompreis und im Sommer.</dd>
+<dt>Ladeautomatik</dt><dd>Das Programm lädt in günstigen Zeiten aus dem Netz und hebt Strom für teure Zeiten auf. Sinnvoll mit einem dynamischen Stromtarif.</dd>
+<dt>Laden</dt><dd>Der Speicher lädt sofort aus dem Netz, bis zum maximalen Ladestand und unabhängig vom Preis.</dd>
+<dt>Halten</dt><dd>Der Speicher gibt nichts ab, das Haus läuft am Netz. Sonnenstrom lädt weiter.</dd>
+</dl>
+<p>„Laden“ und „Halten“ gelten, bis du sie wieder umstellst. Das Programm trägt dafür immer nur drei Stunden in die CCU ein und verlängert sie laufend.</p></details>
+<details><summary>Warum lädt die Ladeautomatik gerade nicht?</summary>
+<p>Der Grund steht unter „Strompreise“ über dem Diagramm. Häufig ist es einer von diesen:</p>
+<ul>
+<li>Der Preisunterschied ist zu klein. Beim Laden und Entladen geht etwa ein Viertel des Stroms verloren, das muss die teure Zeit wieder hereinholen.</li>
+<li>Der Ladestand liegt unter dem Mindest-Ladestand. Dann müsste das Laden erst diese Lücke füllen.</li>
+<li>Der Speicher ist schon voll, oder die Sonne reicht voraussichtlich.</li>
+<li>Es fehlen Verbrauchsdaten. Das Programm braucht Werte von mindestens 3 Tagen aus dem Verlauf der CCU.</li>
+</ul>
+<p>Willst du trotzdem jeden Tag laden, wähle bei „Laden aus dem Netz“ eine feste Stundenzahl oder trage einen eigenen Preisabstand ein. Die Preise für morgen erscheinen meist am frühen Nachmittag. Bis dahin zeigt das Diagramm eine blasse Prognose, mit der nicht geladen wird.</p></details>
+<details><summary>Was bedeuten Verluste und Abnutzung?</summary>
+<p><b>Verluste:</b> Was zwischen Steckdose, Speicher und Haus verloren geht. An einer CCU V2+ wurden 21 bis 30 % gemessen.</p>
+<p><b>Abnutzung:</b> Was dir der Verschleiß des Speichers je geladener kWh wert ist. Sagst du dir, der Speicher ist bezahlt und altert ohnehin, trage 0 ein. Das Programm lädt dann häufiger.</p></details>
+<details><summary>Wann hilft der Wintermodus?</summary>
+<p>Bei wenig Sonne ist der Speicher oft fast leer und lädt und entlädt ständig nur kurz. Der Wintermodus sammelt erst Sonnenstrom und gibt ihn dann am Stück ab. Er verstellt dafür nur den Mindest-Ladestand. Du findest ihn unter „Steuern“.</p>
+<p>Zusammen mit der Ladeautomatik passt er schlecht, nutze möglichst nur eines von beiden.</p></details>
+<details><summary>Warum hat sich die Steuerung ausgeschaltet?</summary>
+<p>Jemand hat den Zeitplan oder die Ladestrategie an anderer Stelle geändert, zum Beispiel in der Maxxisun-App. Das Programm arbeitet dann nicht dagegen und stellt auf „Automatisch“.</p>
+<p>Lass immer nur <b>ein</b> Programm die CCU steuern. Dazu zählen auch „Maxxisun MQTT“, eigene Automationen und ein zweites Smart Control auf einem anderen Gerät.</p></details>
+<details><summary>Steuern aus Home Assistant und EOS</summary>
+<p>Mit einem MQTT-Broker wie Mosquitto erscheint in Home Assistant das Gerät „Maxxisun Smart Control“. Dort kannst du die Betriebsart umschalten und siehst Strompreis, Plan und Speicherinhalt.</p>
+<p>In eigenen Automationen nimmst du die Aktion „Option auswählen“ mit der Auswahl „Betriebsart“. So kann auch EOS steuern: Eine Automation überträgt die Entscheidung von EOS auf die Betriebsart. Schalte dann hier nicht zusätzlich die Ladeautomatik ein.</p>
+<p>Steht unter Einstellungen „Kein MQTT-Broker gefunden“, obwohl Mosquitto läuft, starte Mosquitto einmal neu.</p></details>
+<details><summary>Mein Stromzähler zeigt etwas anderes</summary>
+<ul>
+<li><b>Zeitraum:</b> „30 Tage“ sind 29 volle Tage plus heute. Für den Vergleich nimm „Dieser Monat“ oder „Letzter Monat“ und lies den Zähler zu denselben Zeitpunkten ab.</li>
+<li><b>Messlücken:</b> War die CCU ausgeschaltet, fehlen diese Stunden. Das steht dann unter den Diagrammen.</li>
+<li><b>Weitere Balkonkraftwerke:</b> Die CCU sieht sie nicht. Der Hausverbrauch erscheint deshalb zu niedrig. Den Monatsertrag kannst du in der Monatsansicht eintragen.</li>
+<li><b>Netzladen:</b> Wie viel aus dem Netz in den Speicher ging, ist geschätzt.</li>
+</ul></details>
+<details><summary>Die CCU wird nicht gefunden</summary>
+<ul>
+<li>CCU und Programm müssen im selben Heimnetz sein, nicht im Gastnetz.</li>
+<li>Öffne im Browser <code>http://</code> und die IP-Adresse der CCU, dahinter <code>/api/info</code>. Erscheinen dort Daten, trage diese IP-Adresse unter Einstellungen ein.</li>
+<li>In Docker kennt das Programm dein Heimnetz nicht immer. Trage es unter Einstellungen bei „Suche in einem anderen Netz“ ein.</li>
+<li>Gib der CCU im Router am besten immer dieselbe IP-Adresse.</li>
+</ul></details>
+<details><summary>Muss das Programm immer laufen?</summary>
+<p>Für die Anzeige nicht, für Ladeautomatik, Laden, Halten und Wintermodus schon. Am einfachsten läuft es dauerhaft in Home Assistant oder auf einem NAS.</p>
+<p><b>Unter Windows</b> schließt das X nur das Fenster. Ganz beenden kannst du es unter Einstellungen, dabei wird auch der Zeitplan in der CCU beendet. Beim Herunterfahren von Windows passiert das nicht. Stelle deshalb vorher auf „Automatisch“, sonst könnte sich der Zeitplan am nächsten Tag wiederholen.</p></details>
+<details><summary>Welche Daten gehen ins Internet?</summary>
+<p>Ein Konto oder eine Cloud gibt es nicht, deine Messwerte bleiben bei dir. Abgerufen werden:</p>
+<ul>
+<li>Strompreise von SMARD, bei Ausfall von EPEX Predictor, Energy-Charts oder aWATTar</li>
+<li>Wetter von Open-Meteo, dafür wird dein ungefährer Standort übertragen</li>
+<li>Die Ortssuche bei OpenStreetMap, wenn du unter „Solar“ einen Ort eingibst</li>
+</ul></details>
+<p class="muted">Fragen, Fehler oder neue Versionen: <a href="https://github.com/derdschuh/maxxisun-smart-control" target="_blank" rel="noopener">github.com/derdschuh/maxxisun-smart-control</a></p>

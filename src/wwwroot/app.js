@@ -19,7 +19,18 @@ function paint(t = theme) {
 }
 paint(); light.addEventListener('change', () => paint());
 const MODES = { ccu: 'Automatisch', plan: 'Ladeautomatik', charge: 'Laden', hold: 'Halten' };
-const TABS = { home: 'Übersicht', prices: 'Strompreise', history: 'Verlauf', solar: 'Solar', control: 'Steuern', setup: 'Einstellungen' };
+const TABS = { home: 'Übersicht', prices: 'Strompreise', history: 'Verlauf', solar: 'Solar', control: 'Steuern', setup: 'Einstellungen', help: 'Hilfe' };
+const ASIDE = ['setup', 'help'];             // am Handy oben rechts statt in der Leiste
+const ICON = {
+  home: '<path d="M3 11l9-8 9 8M5 9.5V20h14V9.5M10 20v-6h4v6"/>',
+  prices: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.6A4.5 4.5 0 1 0 15.5 15.4M6.8 10.8h6M6.8 13.4h5"/>',
+  history: '<path d="M4 20h16M6.5 20v-6M12 20V5M17.5 20v-10"/>',
+  solar: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>',
+  control: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  setup: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/><circle cx="12" cy="12" r="6.4"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.4 9.3a2.7 2.7 0 1 1 3.9 2.5c-.9.5-1.3 1-1.3 2M12 17v.01"/>',
+};
+const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 
 async function api(path, body, method) {
   let r;
@@ -57,20 +68,29 @@ function notice(t) { noticeUntil = Date.now() + 8000; $('#alert').textContent = 
 
 // ------------------------------------------------------------------ Rahmen
 
-$('#tabs').innerHTML = Object.entries(TABS).map(([k, t]) => `<button role="tab" data-tab="${k}">${t}</button>`).join('');
-$('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) open(b.dataset.tab); });
+$('#tabs').innerHTML = Object.entries(TABS).map(([k, t]) => `<button role="tab" data-tab="${k}" class="${ASIDE.includes(k) ? 'aside' : ''}">${icon(k)}<span>${t}</span></button>`).join('');
+$('#more').innerHTML = ASIDE.map(k => `<button data-tab="${k}" aria-label="${TABS[k]}" title="${TABS[k]}">${icon(k)}</button>`).join('');
+for (const bar of [$('#tabs'), $('#more')]) bar.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { open(b.dataset.tab); scrollTo(0, 0); } });
 const wide = matchMedia('(min-width:1000px)');
 wide.addEventListener('change', () => open(tab));
 
 function open(t) {
   tab = wide.matches && t === 'home' ? 'prices' : t;
   document.body.classList.toggle('at-home', tab === 'home');
-  for (const b of $('#tabs').children) { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'center' }); }
+  for (const b of $('#tabs').children) { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', on); }
+  for (const b of $('#more').children) b.setAttribute('aria-pressed', b.dataset.tab === tab);
   hideTip();
   if (!S) return;
+  if (tab === 'help') { help(); return; }
   if (!S.known) { welcome(); return; }
   view.innerHTML = '';
   ({ prices, history, solar, control, setup })[tab]?.();
+}
+
+let helpText = null;
+async function help() {
+  try { if (!helpText) { const r = await fetch('help.html'); if (!r.ok) throw 0; helpText = await r.text(); } } catch { view.innerHTML = '<p class="warn">Die Hilfe ließ sich nicht laden.</p>'; return; }
+  if (tab === 'help') view.innerHTML = `<div class="help">${helpText}</div>`;
 }
 
 async function tick() {
@@ -79,11 +99,11 @@ async function tick() {
     try {
       const r = await api('state');
       const before = S;
-      S = r.engine; desktop = r.desktop; paint(r.theme);
+      S = r.engine; desktop = r.desktop; paint(r.theme); document.body.classList.toggle('addon', !!r.addon);
       showState();
       if (!before || before.known !== S.known) open(tab);
       else if (before.mode !== S.mode || before.modeText !== S.modeText) { if (tab === 'prices') loadPrices(); }
-      if (!S.known && before && before.searching !== S.searching) welcome();
+      if (!S.known && tab !== 'help' && before && before.searching !== S.searching) welcome();
       if (S.testing || before?.testing) { const p = $('#testText'); if (p) p.textContent = S.test || ''; }
     } catch (e) { setStatus('bad', e.message); }
   }
@@ -141,11 +161,15 @@ const tip = $('#tip');
 function showTip(html, x, y) {
   tip.innerHTML = html; tip.hidden = false;
   const w = tip.offsetWidth, h = tip.offsetHeight;
-  tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2)) + 'px';
-  tip.style.top = (y - h - 16 < 8 ? y + 20 : y - h - 16) + 'px';
+  tip.style.left = scrollX + Math.max(8, Math.min(document.documentElement.clientWidth - w - 8, x - w / 2)) + 'px';
+  tip.style.top = scrollY + (y - h - 16 < 60 ? y + 20 : y - h - 16) + 'px';
 }
-function hideTip() { tip.hidden = true; }
-document.addEventListener('scroll', hideTip, { passive: true });
+// Angetippt bleibt das Fenster offen und scrollt mit, bis man woanders tippt. Beim Darüberfahren mit der Maus folgt es dem Zeiger.
+let pinned = null;
+function hideTip() { tip.hidden = true; if (pinned) { const p = pinned; pinned = null; p.clear(); } }
+document.addEventListener('scroll', () => { if (!pinned) hideTip(); }, { passive: true });
+document.addEventListener('pointerdown', e => { if (pinned && !pinned.host.contains(e.target)) hideTip(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTip(); });
 
 /** Runde Achsenschritte zwischen a und b. */
 function steps(a, b, count = 4) {
@@ -161,7 +185,7 @@ function plot(host, height, draw, tipAt, count) {
   const L = 40, R = 8, T = 10, B = 24;
   let last = 0, at = -1;
   const render = () => {
-    const w = host.clientWidth; if (!w || w === last) return; last = w;
+    const w = host.clientWidth; if (!w || w === last) return; last = w; if (pinned?.host === host) hideTip();
     host.innerHTML = `<svg viewBox="0 0 ${w} ${height}" role="img" aria-label="${esc(host.dataset.label || 'Diagramm')}">${draw({ w, h: height, L, R, T, B, iw: w - L - R, ih: height - T - B })}<line class="cross" y1="${T}" y2="${height - B}" stroke="var(--text)" stroke-opacity=".5" visibility="hidden"/></svg>`;
   };
   render();
@@ -171,9 +195,17 @@ function plot(host, height, draw, tipAt, count) {
     c.setAttribute('x1', x); c.setAttribute('x2', x); c.setAttribute('visibility', 'visible');
     showTip(tipAt(i), box.left + x, y ?? box.top + 20);
   };
-  const off = () => { $('.cross', host)?.setAttribute('visibility', 'hidden'); hideTip(); };
-  const move = e => { const box = host.getBoundingClientRect(), i = Math.floor((e.clientX - box.left - L) / (last - L - R) * count); i >= 0 && i < count ? mark(i, e.clientY) : off(); };
-  host.onpointermove = move; host.onpointerdown = move; host.onpointerleave = off; host.onblur = off;
+  const clear = () => $('.cross', host)?.setAttribute('visibility', 'hidden');
+  const off = () => { clear(); hideTip(); };
+  const index = e => { const box = host.getBoundingClientRect(), i = Math.floor((e.clientX - box.left - L) / (last - L - R) * count); return i >= 0 && i < count ? i : -1; };
+  const here = () => pinned?.host === host;
+  let down = false, was = -1;
+  host.onpointermove = e => { if (here() && !down) return; const i = index(e); if (i >= 0) mark(i, e.clientY); else if (!here()) off(); };
+  host.onpointerdown = e => { down = true; was = here() ? at : -1; const i = index(e); if (i >= 0) mark(i, e.clientY); };
+  host.onpointerup = e => { down = false; const i = index(e); if (i < 0 || i === was) { off(); return; } pinned = { host, clear }; };
+  host.onpointercancel = () => { down = false; if (!here()) off(); };   // der Finger scrollt die Seite
+  host.onpointerleave = () => { down = false; if (!here()) off(); };
+  host.onblur = () => { if (!here()) off(); };
   host.onkeydown = e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); mark(Math.max(0, Math.min(count - 1, at + (e.key === 'ArrowRight' ? 1 : -1)))); } if (e.key === 'Escape') off(); };
 }
 const yAxis = (c, a, b, unit, d = 0) => { const y = v => c.T + c.ih * (1 - (v - a) / (b - a || 1)); return { y, svg: steps(a, b).map(v => `<line class="gridline" x1="${c.L}" x2="${c.w - c.R}" y1="${y(v)}" y2="${y(v)}"/><text x="${c.L - 6}" y="${y(v) + 4}" text-anchor="end">${num(v, Number.isInteger(v) ? 0 : d || 1)}</text>`).join('') + `<text x="${c.L}" y="${c.T - 1}" dy="-1" text-anchor="start" style="font-size:11px">${unit}</text>` }; };

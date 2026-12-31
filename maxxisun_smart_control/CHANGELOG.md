@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+- Am Handy eine feste Leiste unten: Alle Bereiche sind ohne Wischen erreichbar, Einstellungen und Hilfe oben rechts
+- Neue Hilfeseite im Programm
+- Diagramme: Angetippte Werte bleiben offen, bis man woanders tippt
+
 ## 1.1.5
 
 - Heißt in der Seitenleiste von Home Assistant jetzt „MS Smart Control“
