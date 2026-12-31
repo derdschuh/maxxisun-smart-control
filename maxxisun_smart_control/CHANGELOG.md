@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.3
+
+- Verlauf: Zeitraum als gleichmäßige Leiste, Monate mit Pfeilen blättern
+- Nach dem automatischen Neuladen bleibt der geöffnete Bereich erhalten
+
 ## 1.2.2
 
 - Nach einem Update lädt sich die geöffnete Oberfläche selbst neu

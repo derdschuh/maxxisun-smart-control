@@ -328,12 +328,15 @@ function priceChart(host, p) {
 // ------------------------------------------------------------------ Verlauf
 
 const SERIES = [['pv', 'Solarmodule', 'pv'], ['output', 'CCU-Abgabe', 'ccu'], ['house', 'Hausverbrauch', 'house'], ['grid', 'Netz', 'grid']];
-const RANGES = { hour: '1 Stunde', six: '6 Stunden', today: 'Heute', week: '7 Tage', month: '30 Tage', this: 'Dieser Monat', last: 'Letzter Monat' };
+const RANGES = { hour: '1 Std.', six: '6 Std.', today: 'Heute', week: '7 Tage', month: '30 Tage', this: 'Monat' };
 let range = 'today'; const off = new Set();
 
 function history() {
-  view.innerHTML = `<h2>Verlauf</h2><div class="seg">${Object.entries(RANGES).map(([k, t]) => `<button data-r="${k}" aria-pressed="${k === range}">${t}</button>`).join('')}</div><div id="hBody"><p class="muted">Lese Verlauf aus der CCU …</p></div>`;
-  $('.seg').onclick = e => { const b = e.target.closest('button'); if (b) { range = b.dataset.r; history(); } };
+  const month = range === 'this' || range === 'last', d = new Date(); if (range === 'last') d.setMonth(d.getMonth() - 1, 1);
+  view.innerHTML = `<h2>Verlauf</h2><div class="ranges" role="group" aria-label="Zeitraum">${Object.entries(RANGES).map(([k, t]) => `<button data-r="${k}" aria-pressed="${k === (month ? 'this' : range)}">${t}</button>`).join('')}</div>
+    ${month ? `<div class="pager"><button data-r="last" aria-label="Voriger Monat" ${range === 'last' ? 'disabled' : ''}>‹</button><b>${d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</b><button data-r="this" aria-label="Nächster Monat" ${range === 'this' ? 'disabled' : ''}>›</button></div>` : ''}
+    <div id="hBody"><p class="muted">Lese Verlauf aus der CCU …</p></div>`;
+  view.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { range = b.dataset.r; history(); });
   loadHistory(range);
 }
 const dm = t => `${t.slice(8, 10)}.${t.slice(5, 7)}.`;
@@ -562,5 +565,5 @@ async function quit() {
 }
 
 setInterval(() => { if (!document.hidden && S?.known && tab === 'prices') loadPrices(); if (tab === 'setup' && $('#mState')) $('#mState').textContent = S.mqtt; }, 60000);
-open(wide.matches ? 'prices' : 'home');
+open(tab);
 tick();
