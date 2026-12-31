@@ -469,18 +469,21 @@ let ccu = '';
 async function control() {
   if (!S.ccus.some(c => c.serial === ccu)) ccu = S.ccus[0]?.serial;
   const w = S.winter;
+  const months = Array.from({ length: 12 }, (_, i) => new Date(2024, i, 1).toLocaleDateString('de-DE', { month: 'long' }));
+  const day = (name, label, v) => `<div class="field"><span>${label}</span><div class="daypick"><select name="${name}D" aria-label="${label}: Tag"><option value="">–</option>${Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map(d => `<option value="${d}" ${v?.slice(3) === d ? 'selected' : ''}>${+d}.</option>`).join('')}</select><select name="${name}M" aria-label="${label}: Monat"><option value="">–</option>${months.map((m, i) => { const k = String(i + 1).padStart(2, '0'); return `<option value="${k}" ${v?.slice(0, 2) === k ? 'selected' : ''}>${m}</option>`; }).join('')}</select></div></div>`;
   view.innerHTML = `<h2>CCU steuern</h2>${S.ccus.length > 1 ? `<div class="seg" id="cPick">${S.ccus.map(c => `<button data-c="${esc(c.serial)}" aria-pressed="${c.serial === ccu}">${c.name}</button>`).join('')}</div>` : ''}<div id="cBody"><p class="muted">Lese Einstellungen …</p></div>
     <h3>Wintermodus</h3><p class="muted">Sammelt erst Sonnenstrom und gibt ihn dann am Stück ab, statt den Speicher dauernd fast leer zu halten. Verstellt nur den Mindest-Ladestand.</p>
     <form id="wForm"><label class="check"><input type="checkbox" name="enabled" ${w.enabled ? 'checked' : ''}><span>Wintermodus einschalten<br><small id="wState">${esc(w.text)}</small></span></label>
       <div class="fields"><label class="field"><span>Sammeln ab (%)</span><input name="low" inputmode="numeric" value="${w.low}"><small>Fällt der Ladestand auf diesen Wert, beginnt das Sammeln. 10 bis 45 %.</small></label><label class="field"><span>Abgeben ab (%)</span><input name="high" inputmode="numeric" value="${w.high}"><small>Ab hier versorgt der Speicher wieder das Haus. 50 bis 95 %.</small></label>
-      <label class="field"><span>Pause ab (kWh Sonne am Tag)</span><input name="dayKwh" inputmode="decimal" placeholder="${w.autoKwh ? num(w.autoKwh) + ', automatisch' : ''}" value="${field(w.dayKwh)}"><small>Schnitt der nächsten drei Tage. Leer = halbe Speicherkapazität.</small></label></div>
-      <label class="check"><input type="checkbox" name="useForecast" ${w.useForecast ? 'checked' : ''}><span>Solarprognose einbeziehen</span></label>
+      <label class="field"><span>Pause ab (kWh Sonne am Tag)</span><input name="dayKwh" inputmode="decimal" placeholder="${w.autoKwh ? num(w.autoKwh) + ', automatisch' : ''}" value="${field(w.dayKwh)}"><small>Schnitt der nächsten drei Tage. Leer = halbe Speicherkapazität.</small></label>
+      ${day('from', 'Nur im Zeitraum von', w.from)}${day('to', 'bis einschließlich', w.to)}</div><p class="muted">Gilt jedes Jahr, auch über Silvester. Leer = ganzjährig.</p>
+      <label class="check"><input type="checkbox" name="useForecast" ${w.useForecast ? 'checked' : ''}><span>Solarprognose einbeziehen<br><small>Pausiert bei genug Sonne. Dafür müssen unter „Solar“ deine Module eingetragen sein.</small></span></label>
       <div class="row"><button class="btn">Wintermodus speichern</button><span id="wText" class="muted" role="status"></span></div></form>`;
   if ($('#cPick')) $('#cPick').onclick = e => { const b = e.target.closest('button'); if (b) { ccu = b.dataset.c; control(); } };
   $('#wForm').onsubmit = async e => {
-    e.preventDefault(); const f = e.target, on = f.enabled.checked;
+    e.preventDefault(); const f = e.target, on = f.enabled.checked, date = n => f[n + 'D'].value || f[n + 'M'].value ? `${f[n + 'M'].value}-${f[n + 'D'].value}` : '';
     if (on && !w.enabled && !await ask('Wintermodus einschalten?', 'Das Programm verstellt ab jetzt selbstständig den Mindest-Ladestand deiner CCU. Beim Ausschalten kommt der bisherige Wert zurück.\n\nLäuft in Home Assistant schon ein eigener Wintermodus, schalte ihn vorher aus. Sonst arbeiten beide gegeneinander.', [['ok', 'Einschalten']])) return;
-    if (await act(e.submitter, $('#wText'), async () => { await api('winter', { enabled: on, low: parse(f.low.value), high: parse(f.high.value), dayKwh: parse(f.dayKwh.value), useForecast: f.useForecast.checked }); return 'Gespeichert.'; })) { await tick(); w.enabled = on; if ($('#wState')) $('#wState').textContent = S.winter.text; }
+    if (await act(e.submitter, $('#wText'), async () => { await api('winter', { enabled: on, low: parse(f.low.value), high: parse(f.high.value), dayKwh: parse(f.dayKwh.value), useForecast: f.useForecast.checked, from: date('from'), to: date('to') }); return 'Gespeichert.'; })) { await tick(); w.enabled = on; if ($('#wState')) $('#wState').textContent = S.winter.text; }
   };
   loadCcu();
 }

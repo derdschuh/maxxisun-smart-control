@@ -486,19 +486,23 @@ public sealed class Engine
         {
             enabled = w.Enabled, low = w.Low, high = w.High, useForecast = w.UseForecast, dayKwh = w.DayKwh > 0 ? w.DayKwh : (double?)null, autoKwh = cap / 2,
             text = Winter.Conflict ?? Settings.Ccus.Select(c => Winter.ErrorFor(c.Serial)).FirstOrDefault(e => e is not null) ??
-                (!w.Enabled ? "Aus" : string.Join(", ", w.States.Select(s => WinterMode.PhaseText(s.Value.Phase, s.Value.Target))) is { Length: > 0 } t ? char.ToUpper(t[0]) + t[1..] : "Wird geprüft …"),
+                Winter.Text(),
+            from = w.From, to = w.To,
             warn = Winter.Conflict is not null,
         };
     }
 
-    public async Task SaveWinterAsync(bool enabled, int low, int high, bool useForecast, double dayKwh)
+    public async Task SaveWinterAsync(bool enabled, int low, int high, bool useForecast, double dayKwh, string from, string to)
     {
         if (low is < 10 or > 45) throw new UserError("„Sammeln ab“ muss zwischen 10 und 45 % liegen.");
         if (high is < 50 or > 95) throw new UserError("„Abgeben ab“ muss zwischen 50 und 95 % liegen.");
         if (dayKwh is < 0 or > 500) throw new UserError("Bitte bei den kWh eine Zahl über 0 eintragen oder das Feld leer lassen.");
+        if (from.Length == 0 != (to.Length == 0)) throw new UserError("Bitte beim Zeitraum Anfang und Ende angeben oder beides leer lassen.");
+        if (from.Length > 0 && (WinterMode.DayOfYear(from) is null || WinterMode.DayOfYear(to) is null)) throw new UserError("Diesen Tag gibt es nicht. Bitte prüfe den Zeitraum.");
         var w = Settings.Winter;
         if (w.Enabled != enabled) Winter.Conflict = null;
         (w.Enabled, w.Low, w.High, w.UseForecast, w.DayKwh) = (enabled, low, high, useForecast, dayKwh);
+        (w.From, w.To) = (from, to);
         foreach (var s in w.States.Values.Where(s => s.Phase == WinterMode.Collect)) s.Target = high;
         Settings.Save();
         await Winter.TickAsync(true);

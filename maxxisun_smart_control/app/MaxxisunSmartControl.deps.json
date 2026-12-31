@@ -6,7 +6,7 @@
   "compilationOptions": {},
   "targets": {
     ".NETCoreApp,Version=v10.0": {
-      "MaxxisunSmartControl/1.2.3": {
+      "MaxxisunSmartControl/1.3.0": {
         "runtime": {
           "MaxxisunSmartControl.dll": {}
         }
@@ -14,7 +14,7 @@
     }
   },
   "libraries": {
-    "MaxxisunSmartControl/1.2.3": {
+    "MaxxisunSmartControl/1.3.0": {
       "type": "project",
       "serviceable": false,
       "sha512": ""

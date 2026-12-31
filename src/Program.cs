@@ -132,7 +132,7 @@ app.MapPost("/api/solar/place", async (HttpRequest r) =>
 app.MapPost("/api/winter", async (HttpRequest r) =>
 {
     var b = await Body(r);
-    return await Do(async () => { await engine.SaveWinterAsync(Flag(b["enabled"]), (int)(J.Num(b, "low") ?? 20), (int)(J.Num(b, "high") ?? 60), Flag(b["useForecast"]), J.Num(b, "dayKwh") ?? 0); return null; });
+    return await Do(async () => { await engine.SaveWinterAsync(Flag(b["enabled"]), (int)(J.Num(b, "low") ?? 20), (int)(J.Num(b, "high") ?? 60), Flag(b["useForecast"]), J.Num(b, "dayKwh") ?? 0, J.Str(b, "from") ?? "", J.Str(b, "to") ?? ""); return null; });
 });
 app.MapPost("/api/scan", () => Do(async () => new { found = await engine.ScanAsync() }));
 app.MapPost("/api/ccus", async (HttpRequest r) => { var b = await Body(r); return await Do(async () => { await engine.AddAsync(J.Str(b, "host") ?? ""); return null; }); });

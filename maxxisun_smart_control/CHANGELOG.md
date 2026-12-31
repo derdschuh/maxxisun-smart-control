@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+
+- Wintermodus: Zeitraum im Jahr einstellbar, zum Beispiel 1. November bis 28. Februar
+- Hilfe zum Wintermodus um Solarprognose und Zeitraum ergänzt
+
 ## 1.2.3
 
 - Verlauf: Zeitraum als gleichmäßige Leiste, Monate mit Pfeilen blättern

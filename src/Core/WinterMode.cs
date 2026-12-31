@@ -14,6 +14,9 @@ public sealed class WinterSettings
     public bool UseForecast { get; set; } = true;
     /// <summary>Aktiv, solange im Schnitt weniger als so viele kWh am Tag erwartet werden. 0 = halbe Speicherkapazität.</summary>
     public double DayKwh { get; set; }
+    /// <summary>Zeitraum im Jahr als „MM-dd“, darf über Silvester gehen. Beide leer = ohne Begrenzung. Der letzte Tag zählt mit.</summary>
+    public string From { get; set; } = "";
+    public string To { get; set; } = "";
     /// <summary>Stand je CCU (Seriennummer), damit nach einem Neustart richtig weitergemacht wird.</summary>
     public Dictionary<string, WinterState> States { get; set; } = new();
 }
@@ -35,7 +38,7 @@ public sealed class WinterState
 /// </summary>
 public sealed class WinterMode
 {
-    public const string Off = "off", Collect = "collect", Release = "release", Pause = "pause";
+    public const string Off = "off", Collect = "collect", Release = "release", Pause = "pause", Rest = "rest";
     private const string Field = "limitBatteryDischarge";
     /// <summary>Kleinster Abstand zwischen Sammelziel und unterer Grenze.</summary>
     public const int MinGap = 20;
@@ -62,9 +65,11 @@ public sealed class WinterMode
     /// <summary>Entscheidet Phase und Mindest-Ladestand. Ohne Nebenwirkungen.</summary>
     /// <param name="sun">null, wenn keine Prognose vorliegt oder sie nicht genutzt werden soll</param>
     /// <param name="capacity">Kapazität aller Speicher in kWh</param>
-    public static Decision Decide(WinterSettings w, WinterState s, double soc, double capacity, Sun? sun)
+    /// <param name="inSeason">false außerhalb des eingestellten Zeitraums: Dann gilt wieder der alte Mindest-Ladestand</param>
+    public static Decision Decide(WinterSettings w, WinterState s, double soc, double capacity, Sun? sun, bool inSeason = true)
     {
         if (!w.Enabled) return new(Off, 0, s.Before);
+        if (!inSeason) return new(Rest, 0, s.Before);
 
         if (sun is not null)
         {
@@ -97,6 +102,29 @@ public sealed class WinterMode
         return soc >= target ? new(Release, 0, w.Low) : new(Collect, target, target);
     }
 
+    /// <summary>„11-01“ → 1101; null, wenn es den Tag nicht gibt. Der 29. Februar ist erlaubt.</summary>
+    public static int? DayOfYear(string? text) =>
+        DateTime.TryParseExact("2024-" + text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.Month * 100 + d.Day : null;
+
+    public static bool InSeason(WinterSettings w, DateTime day)
+    {
+        if (DayOfYear(w.From) is not int from || DayOfYear(w.To) is not int to) return true;
+        int now = day.Month * 100 + day.Day;
+        return from <= to ? now >= from && now <= to : now >= from || now <= to;
+    }
+
+    private static string RestText(WinterSettings w) =>
+        DayOfYear(w.From) is int f ? "Pause bis " + new DateTime(2024, f / 100, f % 100).ToString("d. MMMM", CultureInfo.GetCultureInfo("de-DE")) : "Pause";
+
+    /// <summary>Text zum Stand, für die Anzeige.</summary>
+    public string Text()
+    {
+        if (!W.Enabled) return "Aus";
+        if (!InSeason(W, DateTime.Now)) return RestText(W);
+        var t = string.Join(", ", W.States.Where(s => s.Value.Phase != Rest).Select(s => PhaseText(s.Value.Phase, s.Value.Target)));
+        return t.Length > 0 ? char.ToUpper(t[0]) + t[1..] : "Wird geprüft …";
+    }
+
     public static double DayLimit(WinterSettings w, double capacity) => w.DayKwh > 0 ? w.DayKwh : capacity / 2;
 
     public static double Capacity(IEnumerable<CcuData> ccus) => ccus.SelectMany(c => c.Batteries).Sum(b => b.DesignWh) / 1000;
@@ -118,7 +146,8 @@ public sealed class WinterMode
         _busy = true;
         try
         {
-            if (W.Enabled && W.UseForecast) await SolarForecast.RefreshAsync();
+            bool season = InSeason(W, DateTime.Now);
+            if (W.Enabled && W.UseForecast && season) await SolarForecast.RefreshAsync();
             var ccus = _data();
             var sun = W.UseForecast ? SunFrom(SolarForecast.Hours, DateTime.Now) : null;
             double capacity = Capacity(ccus);
@@ -130,21 +159,21 @@ public sealed class WinterMode
                 if (!force && _retry.TryGetValue(c.Serial, out var next) && DateTime.Now < next) continue;
                 double cap = data.Batteries.Sum(b => b.DesignWh);
                 double soc = cap > 0 ? data.Batteries.Sum(b => b.Soc * b.DesignWh) / cap : data.Batteries.Average(b => b.Soc);
-                await HandleAsync(c, soc, capacity, sun, force);
+                await HandleAsync(c, soc, capacity, sun, force, season);
             }
         }
         finally { _busy = false; }
         Changed?.Invoke();
     }
 
-    private async Task HandleAsync(CcuEntry c, double soc, double capacity, Sun? sun, bool force)
+    private async Task HandleAsync(CcuEntry c, double soc, double capacity, Sun? sun, bool force, bool season)
     {
         if (!W.States.TryGetValue(c.Serial, out var s))
         {
             if (!W.Enabled) return;
             W.States[c.Serial] = s = new WinterState();
         }
-        var d = Decide(W, s, soc, capacity, sun);
+        var d = Decide(W, s, soc, capacity, sun, season);
         if (d.Phase == Off && s.Phase == Off) return;
         // Ohne Änderung nur alle zehn Minuten nachsehen, ob der Wert in der CCU noch stimmt
         bool same = d.Phase == s.Phase && d.Target == s.Target;
@@ -171,10 +200,10 @@ public sealed class WinterMode
         {
             s.Before = now;
             _settings.Save();   // vor dem ersten Schreiben sichern
-            d = Decide(W, s, soc, capacity, sun);
+            d = Decide(W, s, soc, capacity, sun, season);
         }
         // Während der Pause gilt wieder die alte Einstellung, dort darf auch von Hand verstellt werden
-        bool write = d.Limit is int want && want != now && !(d.Phase == Pause && s.Phase == Pause);
+        bool write = d.Limit is int want && want != now && !(d.Phase is Pause or Rest && s.Phase == d.Phase);
         if (write)
         {
             var changes = new JsonObject { [Field] = d.Limit!.Value };
@@ -188,7 +217,7 @@ public sealed class WinterMode
         s.Phase = d.Phase;
         s.Target = d.Target;
         s.Set = d.Phase is Collect or Release ? d.Limit : null;
-        if (d.Phase is Off or Pause) s.Before = null;   // beim nächsten Aktivwerden neu merken
+        if (d.Phase is Off or Pause or Rest) s.Before = null;   // beim nächsten Aktivwerden neu merken
         if (d.Phase == Off) W.States.Remove(c.Serial);
         _settings.Save();
         _checked[c.Serial] = DateTime.Now;
@@ -208,6 +237,7 @@ public sealed class WinterMode
         Collect => $"sammelt bis {target} %",
         Release => "gibt ab",
         Pause => "pausiert, genug Sonne erwartet",
+        Rest => "außerhalb des Zeitraums",
         _ => "aus",
     };
 }
