@@ -1,0 +1,40 @@
+# Changelog
+
+## 1.1.5
+
+- Heißt in der Seitenleiste von Home Assistant jetzt „MS Smart Control“
+- Als experimentell gekennzeichnet
+
+## 1.1.4
+
+- Balken in „Verlauf“ und „Solar“ füllen auch breite Bildschirme
+- Windows: Eine neue Version beendet die noch laufende alte selbst
+- Fehlende Erklärungen unter den Eingabefeldern ergänzt
+- Richtiger Grund, wenn der Ladestand unter dem Mindest-Ladestand liegt
+
+## 1.1.3
+
+- Die grünen Punkte folgen jetzt genau den Leitungen im Hausbild und laufen hinter dem Speicher durch
+- Nach dem ersten Fund der CCU werden die Stundenwerte sofort gelesen, nicht erst zur nächsten vollen Stunde
+- Messlücken: angebrochener erster Tag richtig berücksichtigt
+
+## 1.1.2
+
+- Neue Verbindung zum Supervisor von Home Assistant (die bisherige wird dort abgeschafft)
+
+## 1.1.1
+
+- Dunkle Darstellung ist jetzt Standard, in den Einstellungen umschaltbar: Dunkel, Hell, Wie das Gerät
+- Messlücken: übliche Aussetzer von wenigen Minuten am Tag und der erste Tag der Aufzeichnung zählen nicht mehr
+
+## 1.1.0
+
+- Verlauf: „Dieser Monat“ und „Letzter Monat“ als echte Kalendermonate, passend zum Zählerstand
+- Hinweis auf Messlücken der CCU, mit hochgerechnetem Netzbezug
+- Monatsertrag weiterer Balkonkraftwerke eintragen, er zählt dann zum Hausverbrauch
+
+## 1.0.0
+
+- Erste Version. Funktionen aus „Maxxisun MQTT“ 3.10.0, jetzt mit Oberfläche im Browser
+- Läuft als Home-Assistant-App, in Docker und unter Windows
+- Betriebsart in Home Assistant auswählbar: Automatisch, Ladeautomatik, Laden, Halten

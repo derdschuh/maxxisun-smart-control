@@ -1,0 +1,21 @@
+name: Maxxisun Smart Control
+version: "1.1.5"
+slug: maxxisun_smart_control
+description: Strompreise, Solarprognose und Ladeautomatik für die Maxxisun CCU V2+ im Heimnetz (inoffiziell)
+arch:
+  - amd64
+  - aarch64
+url: https://github.com/derdschuh/maxxisun-smart-control
+stage: experimental
+startup: application
+boot: auto
+init: true
+# Beim Stoppen wird der Zeitplan in der CCU noch beendet
+timeout: 30
+ingress: true
+ingress_port: 8099
+panel_title: MS Smart Control
+panel_icon: mdi:home-battery
+hassio_api: true
+services:
+  - mqtt:want
