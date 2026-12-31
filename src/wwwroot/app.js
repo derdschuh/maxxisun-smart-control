@@ -9,7 +9,7 @@ const field = v => v == null ? '' : String(Math.round(v * 100) / 100).replace('.
 const clock = t => t.slice(11, 16);          // Zeiten kommen in Ortszeit des Dienstes, nicht des Browsers
 const view = $('#view');
 
-let S = null, tab = 'home', desktop = false, timer = 0;
+let S = null, tab = (() => { try { const t = sessionStorage.getItem('sc-tab'); sessionStorage.removeItem('sc-tab'); return t || 'home'; } catch { return 'home'; } })(), desktop = false, timer = 0;
 // Farben: „dark“, „light“ oder „auto“ (wie das Gerät). Die Einstellung liegt beim Dienst, die Kopie im Browser verhindert ein Aufblitzen beim Laden.
 const light = matchMedia('(prefers-color-scheme:light)');
 let theme = 'dark'; try { theme = localStorage.getItem('sc-theme') || 'dark'; } catch { /* nicht erlaubt */ }
@@ -99,6 +99,11 @@ async function tick() {
     try {
       const r = await api('state');
       const before = S;
+      // Nach einem Update läuft hier noch die alte Oberfläche: neu laden, aber nicht mitten in einer Eingabe
+      if (before && before.version !== r.engine.version) {
+        if (!$('#ask').open && !document.activeElement?.matches('input,select')) { try { sessionStorage.setItem('sc-tab', tab); } catch { /* nicht erlaubt */ } location.reload(); return; }
+        r.engine.version = before.version;   // beim nächsten Durchlauf erneut versuchen
+      }
       S = r.engine; desktop = r.desktop; paint(r.theme); document.body.classList.toggle('addon', !!r.addon);
       showState();
       if (!before || before.known !== S.known) open(tab);

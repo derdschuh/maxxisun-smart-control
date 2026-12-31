@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+
+- Nach einem Update lädt sich die geöffnete Oberfläche selbst neu
+
 ## 1.2.1
 
 - Verlauf: Tabelle fürs Handy überarbeitet, mit Summenzeile
