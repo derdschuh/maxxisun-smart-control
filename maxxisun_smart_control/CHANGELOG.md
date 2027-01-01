@@ -2,7 +2,7 @@
 
 ## 1.4.3
 
-- Home Assistant: Die App ist nicht mehr als „Experimentell“ gekennzeichnet
+- Kleinere Anpassungen
 
 ## 1.4.2
 
