@@ -2,7 +2,7 @@
 
 Strompreise, Solarprognose, Verlauf und Ladeautomatik für die **Maxxisun CCU V2+** in Home Assistant, unter Windows oder in Docker. Läuft im Heimnetz, ohne Cloud-Konto.
 
-> **Experimentell und inoffiziell.** Community-Projekt, nicht mit Maxxisun verbunden. „Maxxisun“ ist eine Marke des jeweiligen Inhabers. Nutzung auf eigene Verantwortung.
+> **Inoffiziell.** Community-Projekt, nicht mit Maxxisun verbunden. „Maxxisun“ ist eine Marke des jeweiligen Inhabers. Nutzung auf eigene Verantwortung.
 
 ## Home Assistant
 
