@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.2
+
+- Hilfe neu gestaltet: Themen in Gruppen, mit Symbolen
+
 ## 1.4.1
 
 - „Nach Bedarf“ plant mit allen feststehenden Preisen statt nur mit den nächsten 24 Stunden und erkennt so auch den nächsten teuren Abend
