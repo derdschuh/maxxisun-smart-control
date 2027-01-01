@@ -1,5 +1,5 @@
 name: Maxxisun Smart Control
-version: "1.4.3"
+version: "1.5.0"
 slug: maxxisun_smart_control
 description: Strompreise, Solarprognose und Ladeautomatik für die Maxxisun CCU V2+ im Heimnetz (inoffiziell)
 arch:

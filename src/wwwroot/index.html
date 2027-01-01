@@ -32,13 +32,13 @@
         <circle id="flowOut" r="24" fill="url(#glow)" hidden><animateMotion dur="2.8s" repeatCount="indefinite" path="M722 636L686 649L658 658L630 638L369 728L347 711"/></circle>
         </g>
       </svg>
-      <div class="sign pv"><small>Solarmodule</small><b id="vPv">–</b></div>
+      <div class="sign pv"><small>Solarmodule</small><b id="vPv">–</b><div id="vPvEach"></div></div>
       <div class="sign house"><small>Hausverbrauch</small><b id="vHouse">–</b></div>
       <div class="sign grid"><small id="lGrid">Netz</small><b id="vGrid">–</b></div>
       <div class="sign ccu"><small>CCU-Abgabe</small><b id="vCcu">–</b><small id="vTemp"></small></div>
     </div>
     <div id="total"></div>
-    <div id="batteries"></div>
+    <div id="batteries" role="table" aria-label="Speicher einzeln"></div>
   </section>
   <section id="view" class="card" role="tabpanel"></section>
 </main>

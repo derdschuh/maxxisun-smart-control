@@ -9,12 +9,13 @@ public static class Quarters
     public static readonly TimeSpan Length = TimeSpan.FromMinutes(15);
     public const int PerDay = 96, PerHour = 4;
     /// <summary>
-    /// So viele Zeitfenster schreibt das Programm höchstens. Wie viele die CCU annimmt, ist nicht dokumentiert,
-    /// deshalb werden kurze Schnipsel zusammengefasst.
+    /// So viele Zeitfenster schreibt das Programm höchstens. Wie viele die CCU annimmt, ist nicht dokumentiert: 10 und 13 wurden
+    /// bei einem Nutzer abgelehnt. Lehnt sie einen Plan ab, senkt <see cref="AutoPlan"/> die Grenze bis <see cref="FewestWindows"/>.
     /// </summary>
-    public const int MaxWindows = 12;
+    public const int DefaultWindows = 8, FewestWindows = 4;
+    public static int MaxWindows { get; set; } = DefaultWindows;
     /// <summary>Beim Planen eins weniger: Ein Fenster über Mitternacht muss für die CCU geteilt werden.</summary>
-    public const int PlanWindows = MaxWindows - 1;
+    public static int PlanWindows => MaxWindows - 1;
 
     /// <summary>Beginn der Viertelstunde, in der <paramref name="t"/> liegt.</summary>
     public static DateTime Floor(DateTime t) => t.Date.AddMinutes(((int)t.TimeOfDay.TotalMinutes) / 15 * 15);
@@ -55,11 +56,13 @@ public static class Quarters
 
     /// <summary>
     /// Fasst Schnipsel zusammen. Eine einzelne Viertelstunde, die anders ist als ihre beiden gleichen Nachbarn, übernimmt deren Modus;
-    /// Ladezeiten bleiben dabei erhalten. Sind es danach noch zu viele Fenster, werden nach und nach auch längere Schnipsel geschluckt.
+    /// Ladezeiten bleiben dabei erhalten. Sind es danach noch zu viele Fenster, wird immer der kürzeste Schnipsel geschluckt, bis es passt.
+    /// In die CCU kommen höchstens 24 Stunden, deshalb zählen die Fenster in jeweils 24 Stunden und nicht im ganzen Zeitraum.
     /// </summary>
     /// <param name="modes">je Viertelstunde 'C' = laden, 'H' = halten, 'A' = automatisch</param>
-    public static void Smooth(char[] modes, int maxWindows = PlanWindows)
+    public static void Smooth(char[] modes, int? maxWindows = null)
     {
+        int max = Math.Max(1, maxWindows ?? PlanWindows);
         List<(int From, int To)> Runs()
         {
             var r = new List<(int, int)>();
@@ -67,25 +70,32 @@ public static class Quarters
                 if (i + 1 == modes.Length || modes[i + 1] != modes[i]) { r.Add((s, i + 1)); s = i + 1; }
             return r;
         }
-        void Absorb(int length, bool all)
+        void Absorb(List<(int From, int To)> r, int k)
         {
-            for (bool again = true; again;)
-            {
-                again = false;
-                var r = Runs();
-                for (int k = 1; k < r.Count - 1; k++)
-                {
-                    var (from, to) = r[k];
-                    char left = modes[from - 1], right = modes[to];
-                    if (to - from > length || (!all && (modes[from] == 'C' || left != right))) continue;
-                    char take = left == right || r[k - 1].To - r[k - 1].From >= r[k + 1].To - r[k + 1].From ? left : right;
-                    for (int i = from; i < to; i++) modes[i] = take;
-                    again = true;
-                    break;
-                }
-            }
+            var (from, to) = r[k];
+            char left = modes[from - 1], right = modes[to];
+            char take = left == right || r[k - 1].To - r[k - 1].From >= r[k + 1].To - r[k + 1].From ? left : right;
+            for (int i = from; i < to; i++) modes[i] = take;
         }
-        Absorb(1, false);
-        for (int n = 1; n <= 16 && Runs().Count(r => modes[r.From] != 'A') > maxWindows; n++) Absorb(n, true);
+        while (true)
+        {
+            var r = Runs();
+            int k = Enumerable.Range(1, Math.Max(0, r.Count - 2)).FirstOrDefault(k => r[k].To - r[k].From == 1 && modes[r[k].From] != 'C' && modes[r[k].From - 1] == modes[r[k].To]);
+            if (k == 0) break;
+            Absorb(r, k);
+        }
+        while (true)
+        {
+            var r = Runs();
+            // Beginn eines 24-Stunden-Zeitraums mit zu vielen Fenstern. Der früheste zählt, denn er kommt zuerst in die CCU
+            bool Inside((int From, int To) x, int start) => x.To > start && x.From < start + PerDay;
+            int full = r.SelectMany(x => new[] { x.From, x.To - 1 }).FirstOrDefault(s => r.Count(x => modes[x.From] != 'A' && Inside(x, s)) > max, -1);
+            if (full < 0) break;
+            // Ladezeit wiegt schwerer: lieber eine Pause füllen als eine Ladezeit streichen
+            int Weight(int k) => (r[k].To - r[k].From) * (modes[r[k].From] == 'C' ? 6 : 1);
+            var inner = Enumerable.Range(1, Math.Max(0, r.Count - 2)).Where(k => Inside(r[k], full)).ToList();
+            if (inner.Count == 0) break;
+            Absorb(r, inner.MinBy(Weight));
+        }
     }
 }

@@ -142,10 +142,13 @@ function showState() {
   $('#flowHouse').toggleAttribute('hidden', !(s.output > 5 || s.grid > 5));
   $('#flowIn').toggleAttribute('hidden', !(s.grid > 5 && (charging || !(s.output > 5))));
   $('#flowOut').toggleAttribute('hidden', !(s.grid < -5));
+  const many = s.batteries.length > 1;
+  $('#vPvEach').innerHTML = many ? s.batteries.map(b => `<span>${esc(b.name)}</span><span>${watt(b.pv)}</span>`).join('') : '';
   const flow = w => w < -5 ? 'lädt mit ' + watt(-w) : w > 5 ? 'entlädt mit ' + watt(w) : 'in Ruhe';
   $('#total').innerHTML = s.soc == null ? '' : `<b>${num(s.soc, 0)} %${s.storedKwh == null ? '' : ' = ' + kwh(s.storedKwh)}</b><p>${esc(flow(s.batteryW))}${s.until ? ', reicht bis ca. ' + esc(s.until) + ' Uhr' : ''}</p>`;
-  $('#batteries').innerHTML = s.batteries.map(b => `<div class="tile"><small>${esc(b.name)}</small><br><b>${num(b.soc, 0)} %</b> <small class="nowrap">${b.size ? num(b.kwh) + ' von ' + num(b.size, 1) + ' kWh' : ''}</small>
-    <div class="bar"><i style="width:${Math.max(0, Math.min(100, b.soc))}%"></i></div><small>${esc(flow(b.dc))}<br>Module: ${watt(b.pv)}</small></div>`).join('');
+  const short = w => w < -5 ? 'lädt ' + watt(-w) : w > 5 ? 'entlädt ' + watt(w) : 'in Ruhe';
+  $('#batteries').innerHTML = s.batteries.length ? `<div class="bat head" role="row"><span role="columnheader">Speicher</span><span role="columnheader">Ladestand</span><span role="columnheader">Leistung</span><span role="columnheader">Module</span></div>` + s.batteries.map(b => `<div class="bat" role="row"><span role="cell" title="${esc(b.name)}">${esc(b.name)}</span><span role="cell"><b>${num(b.soc, 0)} %</b>${b.size ? `<small>${num(b.kwh)} von ${num(b.size)} kWh</small>` : ''}</span><span role="cell">${esc(short(b.dc))}</span><span role="cell">${watt(b.pv)}</span>
+    <div class="bar"><i style="width:${Math.max(0, Math.min(100, b.soc))}%"></i></div></div>`).join('') : '';
   const m = $('#modeText'); if (m) { m.textContent = s.modeText; m.className = s.modeWarn ? 'warn' : 'muted'; m.hidden = s.mode === 'plan' && !s.modeWarn; }
   document.querySelectorAll('.modes button').forEach(b => b.setAttribute('aria-checked', b.dataset.mode === s.mode));
 }
@@ -330,21 +333,19 @@ function priceChart(host, p) {
   const pts = p.points, n = pts.length, lo = Math.min(...pts.map(x => x.cent)), hi = Math.max(...pts.map(x => x.cent), ...p.lines.filter(l => l.value < p.max + (p.max - p.min) * .4).map(l => l.value));
   const from = lo > .35 * hi ? Math.max(0, lo - (hi - lo) * .25 - .5) : Math.min(0, lo), to = hi + (hi - from) * .06;
   plot(host, 280, c => {
-    c.ih -= 20; const { y, svg } = yAxis(c, from, to, 'ct/kWh'), x = i => c.L + c.iw * i / n, base = y(Math.max(from, 0));
-    let out = svg, strip = '';
+    const { y, svg } = yAxis(c, from, to, 'ct/kWh'), x = i => c.L + c.iw * i / n, base = y(Math.max(from, 0));
+    let out = svg;
     for (let i = 0; i < n;) {              // gleiche Abschnitte am Stück zeichnen
       let e = i; while (e < n && pts[e].kind === pts[i].kind && pts[e].guess === pts[i].guess) e++;
       const col = `var(--${pts[i].kind || 'idle'})`; let d = '';
       for (let k = i; k < e; k++) d += `${k === i ? 'M' : 'L'}${x(k).toFixed(1)} ${y(pts[k].cent).toFixed(1)}H${x(k + 1).toFixed(1)}`;
       out += `<path d="${d}V${base}H${x(i)}Z" fill="${col}" fill-opacity="${pts[i].guess ? .14 : .3}"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2" ${pts[i].guess ? 'stroke-opacity=".6"' : ''}/>`;
-      if (pts[i].kind) { const w = x(e) - x(i), t = { charge: 'Laden', hold: 'Halten', use: 'Nutzen' }[pts[i].kind], yy = c.T + c.ih + 5;
-        strip += `<rect x="${x(i)}" y="${yy}" width="${Math.max(1, w - 1.5)}" height="16" rx="3" fill="${col}" fill-opacity=".28"/>` + (w > 46 ? `<text x="${x(i) + w / 2}" y="${yy + 12}" text-anchor="middle" style="fill:var(--text);font-size:11px">${t}</text>` : ''); }
       i = e;
     }
     for (const l of p.lines) if (l.value >= from && l.value <= to) out += `<line x1="${x(l.from)}" x2="${x(l.to)}" y1="${y(l.value)}" y2="${y(l.value)}" stroke="var(--${l.kind})" stroke-width="2"/><text x="${x(l.to) - 4}" y="${y(l.value) - 5}" text-anchor="end" style="fill:var(--text)">${l.kind === 'charge' ? 'kaufen bis' : 'nutzen ab'} ${num(l.value)}</text>`;
     const every = c.iw < 420 ? 6 : 3;
     pts.forEach((q, i) => { const h = +q.time.slice(11, 13); if (q.time.slice(14, 16) === '00' && h % every === 0) out += `<line class="gridline" x1="${x(i)}" x2="${x(i)}" y1="${c.T}" y2="${c.T + c.ih}" stroke-dasharray="2 4"/><text x="${x(i)}" y="${c.h - 4}" text-anchor="${i > n * .94 ? 'end' : 'middle'}">${h ? String(h).padStart(2, '0') : 'morgen'}</text>`; });
-    return out + strip;
+    return out;
   }, i => { const q = pts[i], e = pts[i + 1]?.time; return `${clock(q.time)}${e ? ' bis ' + clock(e) : ''} Uhr<br><b>${num(q.cent)} ct/kWh</b>${q.guess ? ' (Prognose)' : ''}${q.kind ? '<br>' + KIND[q.kind] : ''}`; }, n);
 }
 
@@ -490,19 +491,20 @@ function solarSetup(s) {
 
 let ccu = '';
 async function control() {
-  if (!S.ccus.some(c => c.serial === ccu)) ccu = S.ccus[0]?.serial;
   const w = S.winter;
   const months = Array.from({ length: 12 }, (_, i) => new Date(2024, i, 1).toLocaleDateString('de-DE', { month: 'long' }));
   const day = (name, label, v) => `<div class="field"><span>${label}</span><div class="daypick"><select name="${name}D" aria-label="${label}: Tag"><option value="">–</option>${Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map(d => `<option value="${d}" ${v?.slice(3) === d ? 'selected' : ''}>${+d}.</option>`).join('')}</select><select name="${name}M" aria-label="${label}: Monat"><option value="">–</option>${months.map((m, i) => { const k = String(i + 1).padStart(2, '0'); return `<option value="${k}" ${v?.slice(0, 2) === k ? 'selected' : ''}>${m}</option>`; }).join('')}</select></div></div>`;
-  view.innerHTML = `<h2>CCU steuern</h2>${S.ccus.length > 1 ? `<div class="seg" id="cPick">${S.ccus.map(c => `<button data-c="${esc(c.serial)}" aria-pressed="${c.serial === ccu}">${c.name}</button>`).join('')}</div>` : ''}<div id="cBody"><p class="muted">Lese Einstellungen …</p></div>
-    <h3>Wintermodus</h3><p class="muted">Sammelt erst Sonnenstrom und gibt ihn dann am Stück ab, statt den Speicher dauernd fast leer zu halten. Verstellt nur den Mindest-Ladestand.</p>
+  view.innerHTML = `<h2>Wintermodus</h2><p class="muted">Sammelt erst Sonnenstrom und gibt ihn dann am Stück ab, statt den Speicher dauernd fast leer zu halten. Verstellt nur den Mindest-Ladestand.</p>
     <form id="wForm"><label class="check"><input type="checkbox" name="enabled" ${w.enabled ? 'checked' : ''}><span>Wintermodus einschalten<br><small id="wState">${esc(w.text)}</small></span></label>
       <div class="fields"><label class="field"><span>Sammeln ab (%)</span><input name="low" inputmode="numeric" value="${w.low}"><small>Fällt der Ladestand auf diesen Wert, beginnt das Sammeln. 10 bis 45 %.</small></label><label class="field"><span>Abgeben ab (%)</span><input name="high" inputmode="numeric" value="${w.high}"><small>Ab hier versorgt der Speicher wieder das Haus. 50 bis 95 %.</small></label>
       <label class="field"><span>Pause ab (kWh Sonne am Tag)</span><input name="dayKwh" inputmode="decimal" placeholder="${w.autoKwh ? num(w.autoKwh) + ', automatisch' : ''}" value="${field(w.dayKwh)}"><small>Schnitt der nächsten drei Tage. Leer = halbe Speicherkapazität.</small></label>
       ${day('from', 'Nur im Zeitraum von', w.from)}${day('to', 'bis einschließlich', w.to)}</div><p class="muted">Gilt jedes Jahr, auch über Silvester. Leer = ganzjährig.</p>
       <label class="check"><input type="checkbox" name="useForecast" ${w.useForecast ? 'checked' : ''}><span>Solarprognose einbeziehen<br><small>Pausiert bei genug Sonne. Dafür müssen unter „Solar“ deine Module eingetragen sein.</small></span></label>
-      <div class="row"><button class="btn main">Wintermodus speichern</button><span id="wText" class="muted" role="status"></span></div></form>`;
-  if ($('#cPick')) $('#cPick').onclick = e => { const b = e.target.closest('button'); if (b) { ccu = b.dataset.c; control(); } };
+      <div class="row"><button class="btn main">Wintermodus speichern</button><span id="wText" class="muted" role="status"></span></div></form>
+    <h3>Eigener Zeitplan</h3>${ccuPick()}<div id="cBody"><p class="muted">Lese Zeitplan …</p></div>
+    <p class="muted">Mindest-Ladestand, Leistungen und USV-Modus stehen unter <button type="button" class="link" id="toSetup">Einstellungen</button>.</p>`;
+  bindPick(loadCcu);
+  $('#toSetup').onclick = () => { open('setup'); scrollTo(0, 0); };
   $('#wForm').onsubmit = async e => {
     e.preventDefault(); const f = e.target, on = f.enabled.checked, date = n => f[n + 'D'].value || f[n + 'M'].value ? `${f[n + 'M'].value}-${f[n + 'D'].value}` : '';
     if (on && !w.enabled && !await ask('Wintermodus einschalten?', 'Das Programm verstellt ab jetzt selbstständig den Mindest-Ladestand deiner CCU. Beim Ausschalten kommt der bisherige Wert zurück.\n\nLäuft in Home Assistant schon ein eigener Wintermodus, schalte ihn vorher aus. Sonst arbeiten beide gegeneinander.', [['ok', 'Einschalten']])) return;
@@ -511,34 +513,49 @@ async function control() {
   loadCcu();
 }
 
-async function loadCcu(message) {
-  const want = ccu; let c;
-  try { c = await api('ccus/' + encodeURIComponent(want)); } catch (e) { if ($('#cBody')) { $('#cBody').innerHTML = `<p class="warn">${esc(e.message)}</p><button class="btn">Erneut lesen</button>`; $('#cBody button').onclick = () => loadCcu(); } return; }
-  const body = $('#cBody'); if (!body || want !== ccu) return;
-  const slot = s => `<div class="slot"><input aria-label="Beginn" value="${s.start}" maxlength="5"><input aria-label="Ende" value="${s.end}" maxlength="5"><select aria-label="Art"><option value="charge" ${s.mode === 'charge' ? 'selected' : ''}>Laden</option><option value="hold" ${s.mode === 'hold' ? 'selected' : ''}>Halten</option></select><button type="button" class="btn" data-del aria-label="Zeitfenster entfernen">✕</button></div>`;
-  const busy = S.mode !== 'ccu';
-  body.innerHTML = `<form id="cForm"><div class="fields">${c.fields.filter(f => f.value != null).map(f => `<label class="field"><span>${f.label} (${f.unit})</span><input name="${f.key}" inputmode="numeric" value="${f.value}" ${f.locked ? 'disabled' : ''}><small>${esc(f.hint)}</small></label>`).join('')}</div>
+/** Auswahl der CCU, wenn es mehrere gibt. */
+const ccuPick = () => { if (!S.ccus.some(c => c.serial === ccu)) ccu = S.ccus[0]?.serial; return S.ccus.length > 1 ? `<div class="seg" id="cPick">${S.ccus.map(c => `<button data-c="${esc(c.serial)}" aria-pressed="${c.serial === ccu}">${c.name}</button>`).join('')}</div>` : ''; };
+function bindPick(load) {
+  const p = $('#cPick'); if (!p) return;
+  p.onclick = e => { const b = e.target.closest('button'); if (!b) return; ccu = b.dataset.c; for (const x of p.children) x.setAttribute('aria-pressed', x === b); load(); };
+}
+
+/** Reiter „Einstellungen“: Grenzen und Leistungen der CCU. */
+async function loadLimits(message) {
+  const want = ccu, body = () => want === ccu ? $('#lBody') : null; let c;
+  try { c = await api('ccus/' + encodeURIComponent(want)); } catch (e) { const b = body(); if (b) { b.innerHTML = `<p class="warn">${esc(e.message)}</p><button class="btn">Erneut lesen</button>`; $('button', b).onclick = () => loadLimits(); } return; }
+  if (!body()) return;
+  body().innerHTML = `<form id="cForm"><div class="fields">${c.fields.filter(f => f.value != null).map(f => `<label class="field"><span>${f.label} (${f.unit})</span><input name="${f.key}" inputmode="numeric" value="${f.value}" ${f.locked ? 'disabled' : ''}><small>${esc(f.hint)}</small></label>`).join('')}</div>
       ${c.ups == null ? '' : `<label class="check"><input type="checkbox" name="upsMode" ${c.ups ? 'checked' : ''}><span>USV-Modus<br><small>Hält Strom für einen Stromausfall zurück.</small></span></label>`}
-      <div class="row"><button class="btn main">In die CCU schreiben</button><span id="cText" class="muted" role="status">${esc(message || '')}</span></div></form>
-    <details id="own" ${c.chargePlan === 'time' && !busy ? 'open' : ''}><summary>Eigener Zeitplan</summary>
-      ${busy ? '<p class="muted">Gerade steuert das Programm den Zeitplan. Stelle unter „Strompreise“ die Betriebsart auf „Automatisch“, um einen eigenen anzulegen.</p>' : ''}
-      ${c.gridCharging ? '' : '<p class="warn">Diese CCU darf laut ihren eigenen Einstellungen nicht aus dem Netz laden.</p>'}
-      <fieldset style="border:0;padding:0;margin:0" ${busy ? 'disabled' : ''}><div id="slots">${c.slots.map(slot).join('')}</div>
-      <div class="row"><button type="button" class="btn" id="slotAdd">Zeitfenster hinzufügen</button></div>
-      <label class="check"><input type="checkbox" id="once"><span>Nur für die nächsten 24 Stunden<br><small>${c.endDate == null ? 'Ob deine CCU das Enddatum beachtet, ist noch nicht geprüft.' : c.endDate ? 'Geprüft: Deine CCU beachtet das Enddatum.' : 'Geprüft: Deine CCU beachtet das Enddatum nicht, der Plan würde sich täglich wiederholen.'}</small></span></label>
-      <div class="row"><button type="button" class="btn main" id="planSave">Zeitplan schreiben</button>${c.chargePlan !== 'none' ? '<button type="button" class="btn" id="planEnd">Zeitplan beenden</button>' : ''}<button type="button" class="btn" id="test">Enddatum prüfen</button></div></fieldset>
-      <p id="planText" class="muted" role="status"></p><p id="testText" class="muted" role="status">${esc(S.test || '')}</p></details>`;
+      <div class="row"><button class="btn main">In die CCU schreiben</button><span id="cText" class="muted" role="status">${esc(message || '')}</span></div></form>`;
   $('#cForm').onsubmit = async e => {
     e.preventDefault(); const f = e.target, ch = {}, list = [];
     for (const x of c.fields) { const i = f[x.key]; if (!i || i.disabled) continue; const v = parse(i.value); if (v !== x.value) { ch[x.key] = v; list.push(`${x.label}: ${i.value} ${x.unit}`); if (v == null || !Number.isInteger(v)) { $('#cText').className = 'warn'; $('#cText').textContent = `${x.label}: Bitte eine ganze Zahl eintragen.`; return; } } }
     if (f.upsMode && f.upsMode.checked !== c.ups) { ch.upsMode = f.upsMode.checked; list.push('USV-Modus: ' + (ch.upsMode ? 'an' : 'aus')); }
     if (!list.length) { $('#cText').className = 'muted'; $('#cText').textContent = 'Es gibt keine Änderungen.'; return; }
     if (!await ask('In die CCU schreiben?', list.join('\n') + '\n\nDie Änderung wirkt sofort auf den Speicher.', [['ok', 'Schreiben']])) return;
-    let t = ''; if (await act(e.submitter, $('#cText'), async () => t = (await api('ccus/' + encodeURIComponent(want), ch)).text)) loadCcu(t);
+    let t = ''; if (await act(e.submitter, $('#cText'), async () => t = (await api('ccus/' + encodeURIComponent(want), ch)).text)) loadLimits(t);
   };
+}
+
+/** Reiter „Steuern“: eigener Zeitplan. */
+async function loadCcu() {
+  const want = ccu; let c;
+  try { c = await api('ccus/' + encodeURIComponent(want)); } catch (e) { if ($('#cBody')) { $('#cBody').innerHTML = `<p class="warn">${esc(e.message)}</p><button class="btn">Erneut lesen</button>`; $('#cBody button').onclick = () => loadCcu(); } return; }
+  const body = $('#cBody'); if (!body || want !== ccu) return;
+  const slot = s => `<div class="slot"><input aria-label="Beginn" value="${s.start}" maxlength="5"><input aria-label="Ende" value="${s.end}" maxlength="5"><select aria-label="Art"><option value="charge" ${s.mode === 'charge' ? 'selected' : ''}>Laden</option><option value="hold" ${s.mode === 'hold' ? 'selected' : ''}>Halten</option></select><button type="button" class="btn" data-del aria-label="Zeitfenster entfernen">✕</button></div>`;
+  const busy = S.mode !== 'ccu';
+  body.innerHTML = `<div id="own">
+      ${busy ? '<p class="muted">Gerade steuert das Programm den Zeitplan. Stelle unter „Strompreise“ die Betriebsart auf „Automatisch“, um einen eigenen anzulegen.</p>' : ''}
+      ${c.gridCharging ? '' : '<p class="warn">Diese CCU darf laut ihren eigenen Einstellungen nicht aus dem Netz laden.</p>'}
+      <fieldset style="border:0;padding:0;margin:0" ${busy ? 'disabled' : ''}><div id="slots">${c.slots.map(slot).join('')}</div>
+      <div class="row"><button type="button" class="btn" id="slotAdd">Zeitfenster hinzufügen</button></div>
+      <label class="check"><input type="checkbox" id="once"><span>Nur für die nächsten 24 Stunden<br><small>${c.endDate == null ? 'Ob deine CCU das Enddatum beachtet, ist noch nicht geprüft.' : c.endDate ? 'Geprüft: Deine CCU beachtet das Enddatum.' : 'Geprüft: Deine CCU beachtet das Enddatum nicht, der Plan würde sich täglich wiederholen.'}</small></span></label>
+      <div class="row"><button type="button" class="btn main" id="planSave">Zeitplan schreiben</button>${c.chargePlan !== 'none' ? '<button type="button" class="btn" id="planEnd">Zeitplan beenden</button>' : ''}<button type="button" class="btn" id="test">Enddatum prüfen</button></div></fieldset>
+      <p id="planText" class="muted" role="status"></p><p id="testText" class="muted" role="status">${esc(S.test || '')}</p></div>`;
   $('#slotAdd').onclick = () => $('#slots').insertAdjacentHTML('beforeend', slot({ start: '02:00', end: '04:00', mode: 'charge' }));
   $('#slots').onclick = e => { if (e.target.matches('[data-del]')) e.target.closest('.slot').remove(); };
-  const write = async (b, slots, once) => { let ok = await act(b, $('#planText'), async () => (await api('plan', { serial: want, slots, once })).text); const t = $('#planText').textContent; if (ok) { await loadCcu(); if ($('#planText')) { $('#own').open = true; $('#planText').textContent = t; } } };
+  const write = async (b, slots, once) => { let ok = await act(b, $('#planText'), async () => (await api('plan', { serial: want, slots, once })).text); const t = $('#planText').textContent; if (ok) { await loadCcu(); if ($('#planText')) { $('#planText').textContent = t; } } };
   $('#planSave').onclick = async e => {
     const b = e.target, slots = [...$('#slots').children].map(r => { const [a, z] = r.querySelectorAll('input'); return { start: a.value.trim(), end: z.value.trim(), mode: $('select', r).value }; }), once = $('#once').checked;
     if (!slots.length) { $('#planText').className = 'warn'; $('#planText').textContent = 'Lege zuerst ein Zeitfenster an.'; return; }
@@ -553,7 +570,8 @@ async function loadCcu(message) {
 async function setup() {
   let c, log; try { [c, log] = await Promise.all([api('settings'), api('log')]); } catch (e) { view.innerHTML = `<p class="warn">${esc(e.message)}</p>`; return; }
   if (tab !== 'setup') return;
-  view.innerHTML = `<h2>CCUs</h2>${S.ccus.map(x => `<div class="row tile"><span style="flex:1"><b>${x.name}</b><br><small>${esc(x.serial)}<br>${esc(x.host)}, ${x.online ? 'verbunden' : 'antwortet nicht'}</small></span><button class="btn" data-remove="${esc(x.serial)}">Entfernen</button></div>`).join('')}
+  view.innerHTML = `<h2>CCU-Einstellungen</h2><p class="muted">Diese Werte stehen in der CCU selbst und gelten auch ohne dieses Programm.</p>${ccuPick()}<div id="lBody"><p class="muted">Lese Einstellungen …</p></div>
+    <h3>Verbundene CCUs</h3>${S.ccus.map(x => `<div class="row tile"><span style="flex:1"><b>${x.name}</b><br><small>${esc(x.serial)}<br>${esc(x.host)}, ${x.online ? 'verbunden' : 'antwortet nicht'}</small></span><button class="btn" data-remove="${esc(x.serial)}">Entfernen</button></div>`).join('')}
     <form id="addCcu"><label class="field" for="newHost"><span>IP-Adresse einer weiteren CCU</span></label><div class="inline"><input id="newHost" name="host" placeholder="192.168.178.51" autocomplete="off"><button class="btn">Hinzufügen</button></div><div class="row"><button type="button" class="btn" id="scan">Heimnetz durchsuchen</button><span id="ccuText" class="muted" role="status"></span></div></form>
     <h3>Namen der Module</h3><form id="names"><div class="fields">${S.batteries.map(b => `<label class="field"><span>${esc(b.serial.split('-').pop())}, Speicher ${b.number}</span><input name="${esc(b.key)}" maxlength="40" placeholder="z. B. Garagendach" value="${esc(c.pvNames[b.key] || '')}"></label>`).join('')}</div></form>
     <h3>Darstellung</h3><div class="ranges three" id="theme">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Wie das Gerät']].map(([k, t]) => `<button data-t="${k}" aria-pressed="${k === theme}">${t}</button>`).join('')}</div>
@@ -564,6 +582,7 @@ async function setup() {
     <details><summary>Suche in einem anderen Netz</summary><form id="net"><label class="field"><span>Netz der CCU</span><input name="scanNet" placeholder="192.168.178" value="${esc(c.scanNet)}"><small>Nur nötig, wenn die Suche nichts findet.</small></label></form></details>
     <details><summary>Protokoll</summary><pre>${esc(log.join('\n'))}</pre></details>
     ${desktop ? '<h3>Programm</h3><p class="muted">Das Programm läuft weiter, auch wenn du dieses Fenster schließt. Starte es erneut, um das Fenster wieder zu öffnen.</p><div class="row"><button class="btn" id="quit">Programm beenden</button></div>' : ''}`;
+  bindPick(loadLimits); loadLimits();
   view.onclick = async e => {
     const b = e.target.closest('[data-remove]'); if (!b || tab !== 'setup') return;
     if (await ask('CCU entfernen?', 'Das Programm zeigt und steuert sie danach nicht mehr. An der CCU selbst ändert sich nichts.', [['ok', 'Entfernen']])) { if (await act(b, $('#ccuText'), () => api('ccus/' + encodeURIComponent(b.dataset.remove), undefined, 'DELETE').then(() => ''))) { await tick(); if (S.known) setup(); } }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.0
+
+- Ein Zeitplan hat höchstens 8 Zeitfenster statt 12. Lehnt die CCU ihn trotzdem ab, plant das Programm sofort neu mit weniger
+- Speicher kompakt als Liste: Ladestand, Leistung und Module in einer Zeile
+- Am PC lässt sich die linke Seite für sich scrollen, das Haus passt sich der Fensterhöhe an
+- Bei mehreren Speichern steht die Solarleistung je Speicher wieder direkt am Haus
+- „CCU steuern“ ist in die Einstellungen umgezogen. Unter „Steuern“ bleiben Wintermodus und eigener Zeitplan
+- Strompreise: Balken unter dem Diagramm entfernt, die Farben erklärt die Legende
+
 ## 1.4.3
 
 - Kleinere Anpassungen

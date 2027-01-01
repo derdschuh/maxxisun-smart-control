@@ -23,6 +23,7 @@
 <details><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M6.8 6.5a8 8 0 1 0 10.4 0"/></svg><span>Muss das Programm immer laufen?</span></summary>
 <div class="answer">
 <p>Für die Anzeige nicht, für Ladeautomatik, Laden, Halten und Wintermodus schon. Am einfachsten läuft es dauerhaft in Home Assistant oder auf einem NAS.</p>
+<p><b>Eigenes Fenster unter Windows:</b> Öffne das Programm in Edge und installiere die Seite im Menü unter „Apps“ als App. Dann hat es ein Fenster ohne Tabs und ein eigenes Symbol für die Taskleiste.</p>
 <p><b>Unter Windows</b> schließt das X nur das Fenster. Ganz beenden kannst du es unter Einstellungen, dabei wird auch der Zeitplan in der CCU beendet. Beim Herunterfahren von Windows passiert das nicht. Stelle deshalb vorher auf „Automatisch“, sonst könnte sich der Zeitplan am nächsten Tag wiederholen.</p>
 </div></details>
 </div>
@@ -43,12 +44,13 @@
 <p>Der Grund steht unter „Strompreise“ über dem Diagramm. Häufig ist es einer von diesen:</p>
 <ul>
 <li>Der Preisunterschied ist zu klein. Beim Laden und Entladen geht etwa ein Viertel des Stroms verloren, das muss die teure Zeit wieder hereinholen.</li>
-<li>Der Ladestand liegt unter dem Mindest-Ladestand. Dann müsste das Laden erst diese Lücke füllen.</li>
+<li>Der Ladestand liegt unter dem Mindest-Ladestand. Dann müsste das Laden erst diese Lücke füllen. Den Wert änderst du unter „Einstellungen“.</li>
 <li>Der Speicher ist schon voll, oder die Sonne reicht voraussichtlich.</li>
 <li>Es fehlen Verbrauchsdaten. Das Programm braucht Werte von mindestens 3 Tagen aus dem Verlauf der CCU.</li>
 </ul>
 <p>Willst du trotzdem jeden Tag laden, wähle bei „Laden aus dem Netz“ eine feste Stundenzahl oder trage einen eigenen Preisabstand ein. Die Preise für morgen erscheinen meist am frühen Nachmittag. Bis dahin zeigt das Diagramm eine blasse Prognose, mit der nicht geladen wird.</p>
 <p>Geplant wird mit allen Preisen, die schon feststehen, am Nachmittag also bis morgen Mitternacht. Das Diagramm zeigt davon die nächsten 24 Stunden. Eine feste Stundenzahl gilt für jeweils 24 Stunden: Wird der Strom nach Mitternacht billiger, wartet das Laden darauf.</p>
+<p>Die CCU nimmt nur eine begrenzte Zahl von Zeitfenstern an. Springt der Preis oft hin und her, fasst das Programm deshalb kurze Abschnitte zusammen.</p>
 </div></details>
 <details><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l6 6 4-4 8 8M21 11.5V17h-5.5"/></svg><span>Was bedeuten Verluste und Abnutzung?</span></summary>
 <div class="answer">

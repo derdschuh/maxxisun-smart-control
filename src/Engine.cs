@@ -39,6 +39,8 @@ public sealed class Engine
     public Engine()
     {
         Prices.Storage = Storage;
+        // Gelernte Grenze eine Woche lang behalten, danach wieder mit der üblichen versuchen (vielleicht kam ein Firmware-Update)
+        if (Settings.WindowsAt > DateTime.Now.AddDays(-7)) Quarters.MaxWindows = Math.Clamp(Settings.Windows, Quarters.FewestWindows, Quarters.DefaultWindows);
         Auto = new AutoPlan(Prices.ComputeAutoAsync, Prices.PricesUntilAsync);
         Winter = new WinterMode(() => Totals().Ccus);
         Auto.Log += Log;
@@ -360,7 +362,7 @@ public sealed class Engine
             // Nicht auf HTTP 200 verlassen: zurücklesen und vergleichen
             if (J.Str(after, "chargePlan") != mode || (slots.Count > 0 && !ChargePlan.Read(after).SequenceEqual(slots)))
             {
-                if (await ChargePlan.ConfirmAsync(c.Host, slots) is string why) throw new UserError($"CCU {c.Short} {why}.");
+                if (await ChargePlan.ConfirmAsync(c.Host, slots) is { } no) throw new UserError($"CCU {c.Short} {no.Text}." + (no.Slots && slots.Count > Quarters.FewestWindows ? " Versuche es mit weniger Zeitfenstern." : ""));
                 after = await ReadAsync(c);
             }
             _ccuSettings[c.Serial] = after;

@@ -9,6 +9,6 @@ WORKDIR /app
 ENTRYPOINT ["dotnet", "MaxxisunSmartControl.dll"]
 
 LABEL \
-  io.hass.version="1.4.3" \
+  io.hass.version="1.5.0" \
   io.hass.type="app" \
   io.hass.arch="aarch64|amd64"

@@ -69,23 +69,25 @@ public static class ChargePlan
 
     /// <summary>
     /// Liest nach dem Schreiben zurück und vergleicht. Die CCU bekommt dafür ein paar Sekunden Zeit.
-    /// null = übernommen, sonst was nicht passt.
+    /// null = übernommen, sonst was nicht passt. <c>Slots</c>: Es liegt an den Zeitfenstern, nicht an Verbindung oder Ladestrategie.
     /// </summary>
-    public static async Task<string?> ConfirmAsync(string host, List<PlanSlot> expected)
+    public static async Task<(string Text, bool Slots)?> ConfirmAsync(string host, List<PlanSlot> expected)
     {
         string why = "";
-        for (int i = 0; i < 3; i++)
+        bool differ = false;
+        for (int i = 0; i < 4; i++)
         {
             if (i > 0) await Task.Delay(1500);
-            if ((await CcuHttp.GetSettingsAsync(host))?["settings"] is not JsonObject after) { why = "hat geantwortet, ließ sich danach aber nicht mehr lesen"; continue; }
+            if ((await CcuHttp.GetSettingsAsync(host))?["settings"] is not JsonObject after) { why = "hat geantwortet, ließ sich danach aber nicht mehr lesen"; differ = false; continue; }
             var mode = J.Str(after, "chargePlan");
             var got = Read(after);
             if (mode == (expected.Count > 0 ? "time" : "none") && (expected.Count == 0 || got.SequenceEqual(expected))) return null;
+            differ = expected.Count > 0 && !got.SequenceEqual(expected);
             why = "hat den Zeitplan nicht übernommen: " + (expected.Count == 0 ? $"Ladestrategie steht weiter auf „{mode}“"
-                : got.Count != expected.Count ? $"{expected.Count} Zeitfenster gesendet, {got.Count} gespeichert"
+                : got.Count != expected.Count ? $"{expected.Count} Zeitfenster gesendet, in der CCU stehen {got.Count}"
                 : !got.SequenceEqual(expected) ? "gespeichert sind andere Zeitfenster" : $"Ladestrategie steht auf „{mode}“ statt „time“");
         }
-        return why;
+        return (why, differ);
     }
 
     public static string Iso(DateTime local) =>

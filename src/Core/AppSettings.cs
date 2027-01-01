@@ -55,6 +55,9 @@ public sealed class AppSettings
     public double LossPercent { get; set; } = NeedCosts.DefaultLoss;
     public double WearCent { get; set; } = NeedCosts.DefaultWear;
     public bool PlanHolds { get; set; } = true;
+    /// <summary>So viele Zeitfenster hat die CCU zuletzt höchstens angenommen, gilt ab <see cref="WindowsAt"/> eine Woche.</summary>
+    public int Windows { get; set; } = Quarters.DefaultWindows;
+    public DateTime WindowsAt { get; set; }
     public bool PriceForecast { get; set; } = true;
     public string ForecastUrl { get; set; } = "https://epexpredictor.batzill.com/prices";
     /// <summary>Tarif rechnet nach Stunden ab: Viertelstundenpreise zum Stundenmittel zusammenfassen.</summary>

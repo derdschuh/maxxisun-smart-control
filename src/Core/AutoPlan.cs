@@ -39,7 +39,13 @@ public sealed class AutoPlanState
     public DateTime End { get; set; }
     /// <summary>Zuletzt gesendeter Plan, den die CCU nicht bestätigt hat. Kommt er doch noch an, ist das keine fremde Änderung.</summary>
     public List<PlanSlot> Tried { get; set; } = new();
-    public bool Ours(string? mode, List<PlanSlot> inCcu) => mode == "time" && Tried.Count > 0 && inCcu.Count > 0 && inCcu.All(Tried.Contains);
+    /// <summary>Was vor diesem Versuch in der CCU stand. Lehnt sie ab, bleibt es stehen, auch das ist keine fremde Änderung.</summary>
+    public List<PlanSlot> Before { get; set; } = new();
+    public string BeforeMode { get; set; } = "";
+    public bool Ours(string? mode, List<PlanSlot> inCcu) => Tried.Count > 0 &&
+        (mode == "time" && inCcu.Count > 0 && inCcu.All(Tried.Contains) || (mode == "time" || mode == BeforeMode) && inCcu.SequenceEqual(Before));
+    /// <summary>Nach dem Ausschalten beenden? Ein fremder Plan, den unser Versuch nicht berührt hat, bleibt.</summary>
+    public bool Ends(List<PlanSlot> inCcu) => inCcu.SequenceEqual(Slots) && Active || Ours("time", inCcu) && (BeforeMode != "time" || !inCcu.SequenceEqual(Before));
 }
 
 /// <summary>Ergebnis einer Berechnung. <paramref name="Error"/> gesetzt = konnte nicht planen.</summary>
@@ -56,7 +62,7 @@ public sealed class AutoPlan
     private readonly Func<Task<AutoResult>> _compute;
     private readonly Func<Task<DateTime>> _pricesUntil;
     private DateTime _retry = DateTime.MinValue, _checked = DateTime.MinValue;
-    private bool _busy, _failed, _ending, _again;
+    private bool _busy, _failed, _ending, _again, _fewer;
 
     public event Action? Changed;
     public event Action<string>? Log;
@@ -70,6 +76,8 @@ public sealed class AutoPlan
     {
         (_compute, _pricesUntil) = (compute, pricesUntil);
         A.Grid = 15;
+        // Plan aus einer Version, die noch mehr Zeitfenster erlaubte: neu planen statt ihn zu schreiben
+        if (ChargePlan.FromTimes(A.Hours, A.Holds).Count > Quarters.MaxWindows) A.PlannedAt = null;
     }
 
     private AutoPlanSettings A => _settings.AutoPlan;
@@ -132,26 +140,32 @@ public sealed class AutoPlan
 
             var until = A.Override.Length > 0 ? A.PricesUntil : await _pricesUntil();
             var now = DateTime.Now;
-            bool due = Due(A, now, until);
-            if (due)
+            // Lehnt die CCU einen Plan ab, gleich noch einmal mit weniger Zeitfenstern planen
+            for (bool first = true; first || _fewer; first = false)
             {
-                _again = false;
-                var r = A.Override.Length > 0 ? Fixed(A.Override, now) : await _compute();
-                if (!A.Enabled || _ending) return;   // in der Zwischenzeit ausgeschaltet, der nächste Durchlauf räumt auf
-                if (r.Error is string e) { Fail(e); }
-                else
+                _fewer = false;
+                bool due = !first || Due(A, now, until);
+                if (due)
                 {
-                    (A.Hours, A.Holds, A.PricesUntil, A.Head, A.Note, A.PlannedAt) = (r.Hours, r.Holds, r.PricesUntil, r.Head, r.Note, _again ? null : now);
-                    if (A.Override.Length == 0) (A.Buy, A.Use) = (r.Buy, r.Use);
-                    _settings.Save();
+                    _again = false;
+                    var r = A.Override.Length > 0 ? Fixed(A.Override, now) : await _compute();
+                    if (!A.Enabled || _ending) return;   // in der Zwischenzeit ausgeschaltet, der nächste Durchlauf räumt auf
+                    if (r.Error is string e) { Fail(e); }
+                    else
+                    {
+                        (A.Hours, A.Holds, A.PricesUntil, A.Head, A.Note, A.PlannedAt) = (r.Hours, r.Holds, r.PricesUntil, r.Head, r.Note, _again ? null : now);
+                        if (A.Override.Length == 0) (A.Buy, A.Use) = (r.Buy, r.Use);
+                        _settings.Save();
+                    }
                 }
-            }
-            // Abgelaufene Stunden zählen nicht mehr. So endet der Plan auch dann, wenn das Planen gerade nicht klappt.
-            bool over = A.Hours.Concat(A.Holds).All(h => h + Quarters.Length <= now);
-            if (A.PlannedAt is not null && (due || over || now - _checked >= TimeSpan.FromMinutes(10)))
-            {
-                await ApplyAsync(now);
-                if (!_failed) (Error, _retry) = (null, DateTime.MinValue);
+                // Abgelaufene Stunden zählen nicht mehr. So endet der Plan auch dann, wenn das Planen gerade nicht klappt.
+                bool over = A.Hours.Concat(A.Holds).All(h => h + Quarters.Length <= now);
+                if (A.PlannedAt is not null && (due || over || now - _checked >= TimeSpan.FromMinutes(10)))
+                {
+                    await ApplyAsync(now);
+                    if (!_failed) (Error, _retry) = (null, DateTime.MinValue);
+                }
+                if (_ending || !A.Enabled) break;
             }
             NoteCharging(now);
         }
@@ -223,9 +237,10 @@ public sealed class AutoPlan
             if (slots.Count > 0 && mode != "time") changes["chargePlan"] = "time";
             if (!await WriteAsync(c, set, changes, slots))
             {
-                s.Tried = slots;
+                (s.Tried, s.Before, s.BeforeMode) = (slots, inCcu, s.Tried.Count > 0 ? s.BeforeMode : mode ?? "");
                 A.States[c.Serial] = s;
                 _settings.Save();
+                if (_fewer) return;
                 continue;
             }
             A.States[c.Serial] = new AutoPlanState { Active = slots.Count > 0, Slots = slots, End = end };
@@ -259,7 +274,7 @@ public sealed class AutoPlan
             {
                 var root = await CcuHttp.GetSettingsAsync(c.Host);
                 if (root?["settings"] is not JsonObject set || J.Str(root, "serial") != serial) { Fail($"CCU {c.Short} ist nicht erreichbar"); continue; }
-                if (J.Str(set, "chargePlan") == "time" && (ChargePlan.Read(set).SequenceEqual(s.Slots) || s.Ours("time", ChargePlan.Read(set))) &&
+                if (J.Str(set, "chargePlan") == "time" && s.Ends(ChargePlan.Read(set)) &&
                     !await WriteAsync(c, set, new JsonObject { ["chargePlan"] = "none" }, new())) continue;
                 Log?.Invoke($"Ladeautomatik {c.Short}: Zeitplan beendet, Ladestrategie „Automatisch“");
             }
@@ -273,10 +288,29 @@ public sealed class AutoPlan
     {
         CcuHttp.AddEditTokens(changes, set);
         var (ok, msg) = await CcuHttp.PatchSettingsAsync(c.Host, c.Serial, changes);
-        if (!ok) { Fail(msg); return false; }
-        if (await ChargePlan.ConfirmAsync(c.Host, expected) is not string why) return true;
-        Fail($"CCU {c.Short} {why}");
+        string why = msg;
+        bool slots = !ok && msg.StartsWith("CCU antwortete mit HTTP 4");   // schon beim Schreiben abgelehnt
+        if (ok)
+        {
+            if (await ChargePlan.ConfirmAsync(c.Host, expected) is not { } no) return true;
+            (why, slots) = ($"CCU {c.Short} {no.Text}", no.Slots);
+        }
+        if (slots && Fewer(expected.Count)) Log?.Invoke($"Ladeautomatik: {why.TrimEnd('.')}. Plane neu mit höchstens {Quarters.MaxWindows} Zeitfenstern.");
+        else Fail(why);
         return false;
+    }
+
+    /// <summary>
+    /// Die CCU hat einen Plan mit <paramref name="count"/> Zeitfenstern abgelehnt: Grenze senken. false, wenn schon wenige
+    /// Fenster nicht gingen. Dann liegt es nicht an der Anzahl, und die Grenze gilt wieder wie üblich.
+    /// </summary>
+    private bool Fewer(int count)
+    {
+        _fewer = count > Quarters.FewestWindows && Quarters.MaxWindows > Quarters.FewestWindows && A.Override.Length == 0;
+        Quarters.MaxWindows = _fewer ? Math.Max(Quarters.FewestWindows, Math.Min(Quarters.MaxWindows, count) - 2) : Quarters.DefaultWindows;
+        (_settings.Windows, _settings.WindowsAt) = (Quarters.MaxWindows, _fewer ? DateTime.Now : default);
+        _settings.Save();
+        return _fewer;
     }
 
     private void Fail(string text)

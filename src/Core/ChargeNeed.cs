@@ -222,6 +222,8 @@ public static class ChargeNeed
             if (cut < 0) break;
             modes[cut] = modes[near];
         }
+        // Durch das Kürzen kann ein Nachbar in einen anderen 24-Stunden-Zeitraum rutschen
+        Quarters.Smooth(modes);
         HashSet<DateTime> Of(char m) => row.Where((_, i) => modes[i] == m).Select(h => h.Hour).ToHashSet();
         return new(Of('C'), Of('H'), buy, use);
     }
