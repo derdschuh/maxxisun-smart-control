@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.3
+
+- Home Assistant: Die App ist nicht mehr als „Experimentell“ gekennzeichnet
+
 ## 1.4.2
 
 - Hilfe neu gestaltet: Themen in Gruppen, mit Symbolen
